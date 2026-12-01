@@ -60,3 +60,19 @@
 - ingested /documents/gripper-measurements.csv: 11 quantities into 1 pages (grippers/gripper.md)
 - derived the gripper: pitch radius 9.487 mm, jaw_stroke 14 mm per jaw (stand-in), jaw_force253.3 N, jaw_speed 62.09 mm/s
 - derived the gripper: pitch radius 9.487 mm, jaw_stroke 14 mm per jaw (stand-in), jaw_force126.6 N, jaw_speed 62.09 mm/s
+- derived link dimensions: tube 25.4 x 0.889 mm (inches * 25.4) on 8 pages
+- links/base.md#length: 25.4 mm from stub
+- links/link-1.md#length: 176.701 mm from hypotenuse of dh_d and dh_a, cut back r * a / d at the base end
+- links/link-2.md#length: 305 mm from dh_a
+- links/link-3.md#length: 25.4 mm from stub
+- links/link-4.md#length: 222.63 mm from dh_d
+- links/link-5.md#length: 25.4 mm from stub
+- links/link-6.md#length: 41 mm from dh_d
+- derived link dimensions: tube 25.4 x 0.889 mm (inches * 25.4) on 8 pages
+- links/base.md#length: 25.4 mm from stub
+- links/link-1.md#length: 170.286 mm from hypotenuse of dh_d and dh_a, cut back at the base end so the cap clears the table by 6 mm
+- links/link-2.md#length: 305 mm from dh_a
+- links/link-3.md#length: 25.4 mm from stub
+- links/link-4.md#length: 222.63 mm from dh_d
+- links/link-5.md#length: 25.4 mm from stub
+- links/link-6.md#length: 41 mm from dh_d

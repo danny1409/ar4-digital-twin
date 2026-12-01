@@ -17,7 +17,7 @@ sources:
   page: 27
   quote: .035” wall thickness
   bbox: [82.11, 584.92, 210.24, 600.88]
-generated: {by: twinagent ingest, at: '2026-12-01T13:26:44+00:00'}
+generated: {by: twinagent ingest, at: '2026-12-01T14:15:04+00:00'}
 material: /materials/aluminum-6061-t6.md
 ---
 

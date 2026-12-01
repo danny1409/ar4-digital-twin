@@ -153,10 +153,12 @@ def placement(kdb: Path, link: str) -> str:
     if abs(start[2]) < 1e-6:  # a diagonal in the XY plane: build it along -x like the others, then turn it about z
         phi = math.degrees(math.atan2(start[1], start[0])) - 180.0
         phi = phi + 360.0 if phi <= -180.0 else phi
-        return (f"Placement: the tube lies in the XY plane, from the frame origin to the point ({start[0]:.3f}, {start[1]:.3f}, 0) mm. "
+        return (f"Placement: the tube lies in the XY plane, from the frame origin toward the point ({start[0]:.3f}, {start[1]:.3f}, 0) mm, "
+                f"along the line through them; its length is the page's length, which is a little less than the distance to "
+                f"that point (the far end is cut back so its cap clears the table). "
                 f"Build it exactly as the straight tube whose axis is the x axis, running from x = 0 to x = -length (sketch on "
                 f"YZ_Plane, Reversed = True), then rotate the Body about the z axis by {phi:.4f} degrees (set the Body's "
-                f"Placement rotation, axis (0, 0, 1)) so that the far end of the axis lands on that point. The rotated "
+                f"Placement rotation, axis (0, 0, 1)) so that the axis points toward that point. The rotated "
                 f"tube's bounding box is length*|cos|+tube_od*|sin| along x, length*|sin|+tube_od*|cos| along y and "
                 f"tube_od along z, with the angle {phi:.4f} degrees." + bore)
     raise ValueError(f"{link} is not along one axis or in the XY plane (start point {[round(v, 3) for v in start]} mm); "

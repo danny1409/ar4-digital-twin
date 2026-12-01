@@ -21,6 +21,7 @@ from .ingest import ACTOR, _append_log, _body, _number, _read, _write
 
 JOINTS = 6
 MM_PER_INCH = 25.4
+TABLE_CLEARANCE_MM = 6.0  # the diagonal link-1's cap clears the table by this much: the 5 mm contact gap plus 1 mm
 PROFILE = "links/profile.md"
 LINKS = ["base"] + [f"link-{n}" for n in range(1, JOINTS + 1)]
 
@@ -30,8 +31,8 @@ def _value(fm: dict, name: str):
     return q["value"] if isinstance(q, dict) and isinstance(q.get("value"), (int, float)) else None
 
 
-def _length_formula(n: int | None, joint: dict) -> tuple[str, float, str]:
-    """(formula, value in mm, which rule) for link n, from its joint's DH offsets."""
+def _length_formula(n: int | None, joint: dict, od_mm: float = 0.0) -> tuple[str, float, str]:
+    """(formula, value in mm, which rule) for link n, from its joint's DH offsets (od_mm: the tube's outer diameter)."""
     stub = "/links/profile.md#tube_od"
     if n is None:
         return stub, None, "stub"
@@ -39,8 +40,14 @@ def _length_formula(n: int | None, joint: dict) -> tuple[str, float, str]:
     if d is None or a is None:
         raise ValueError(f"joints/j{n}.md has no dh_d and dh_a")
     j = f"/joints/j{n}.md"
-    if d and a:
-        return f"({j}#dh_d ** 2 + {j}#dh_a ** 2) ** 0.5", (d * d + a * a) ** 0.5, "hypotenuse of dh_d and dh_a"
+    if d and a:  # a diagonal. Its base-end cap is tilted by atan(a/d) and would dip r * a/d below the table, jamming the
+        # base joint on it; contact is also felt within the 5 mm contact gap, which drags the joint. So that end is cut back
+        # until the cap's lowest point is TABLE_CLEARANCE_MM above the table: by r * a/d + C * hypotenuse / d along the axis.
+        hyp = (d * d + a * a) ** 0.5
+        return (f"({j}#dh_d ** 2 + {j}#dh_a ** 2) ** 0.5 * (1 - {TABLE_CLEARANCE_MM:g} / {j}#dh_d) "
+                f"- /links/profile.md#tube_od / 2 * {j}#dh_a / {j}#dh_d",
+                hyp * (1 - TABLE_CLEARANCE_MM / d) - (od_mm / 2) * a / d,
+                f"hypotenuse of dh_d and dh_a, cut back at the base end so the cap clears the table by {TABLE_CLEARANCE_MM:g} mm")
     if a:
         return f"{j}#dh_a", a, "dh_a"
     if d:
@@ -82,7 +89,7 @@ def derive_link_dims(root: Path) -> list[str]:
 
     for name, fm in link_pages.items():
         n = None if name == "base" else int(name.split("-")[1])
-        formula, value, rule = _length_formula(n, joints[n]) if n else _length_formula(None, {})
+        formula, value, rule = _length_formula(n, joints[n], od) if n else _length_formula(None, {}, od)
         q = fm.setdefault("quantities", {})
         q["tube_od"] = {"value": od, "unit": "mm", "formula": f"/{PROFILE}#tube_od"}
         q["tube_wall"] = {"value": wall, "unit": "mm", "formula": f"/{PROFILE}#tube_wall"}

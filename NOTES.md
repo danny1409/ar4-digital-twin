@@ -114,6 +114,17 @@ cannot pass `--gpus`. `scripts/run-gpu.sh` runs the same `docker run` options pl
   of the gap, but their masses are not stated in the allowed documents (the datasheets give no
   weight), so it is not done.
 
+## link-1 is cut back to clear the table
+
+The first link-1 tube ran from the world origin to the J2 axis, so its tilted base-end cap dipped
+4.5 mm below the table plane and jammed J1 completely (J1 stayed at 0 against a -9 degree target).
+Even with the cap exactly touching the table, contact is felt within the 5 mm contact gap and
+dragged J1 to 40% of its speed. The diagonal's base end is now cut back until the cap clears the
+table by 6 mm: `length = hypotenuse * (1 - 6 / dh_d) - tube_od / 2 * dh_a / dh_d`, 170.29 mm, a
+formula over cited values with the 6 mm (the 5 mm gap plus 1 mm) written in the open. Found by
+running the pick-and-place environment; `twin-check` could not see it because its own scene has no
+table. The course builds this twin in its own environment, so the geometry itself had to change.
+
 ## cad/ar4.FCStd
 
 `starter/twinagent/assemble.py` builds it in the container: each link is a rigid copy of its

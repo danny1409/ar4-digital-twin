@@ -26,7 +26,8 @@ def test_link_dimensions_are_formulas_over_cited_values(tmp_path):
     q = lambda page, name: ingest._read(root / page)[0]["quantities"][name]
     assert q("links/profile.md", "tube_od")["value"] == 25.4 and q("links/profile.md", "tube_wall")["value"] == 0.889
     assert q("links/profile.md", "tube_od")["formula"] == "/links/profile.md#tube_od_inches * 25.4"
-    assert q("links/link-1.md", "length")["value"] == pytest.approx((169.77**2 + 64.2**2) ** 0.5)
+    hyp = (169.77**2 + 64.2**2) ** 0.5                      # cut back so the cap clears the table by 6 mm
+    assert q("links/link-1.md", "length")["value"] == pytest.approx(hyp * (1 - 6 / 169.77) - 12.7 * 64.2 / 169.77)
     assert q("links/link-2.md", "length")["formula"] == "/joints/j2.md#dh_a" and q("links/link-2.md", "length")["value"] == 305
     assert q("links/link-4.md", "length")["formula"] == "/joints/j4.md#dh_d"
     for stub in ("base", "link-3", "link-5"):                          # no DH offsets: one tube_od long
