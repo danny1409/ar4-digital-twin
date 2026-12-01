@@ -1,0 +1,72 @@
+"""Forward and inverse kinematics of the twin's arm, from the kDB's DH rows (twin_tools.dh), in metres and radians.
+
+The grasp frame is the one twin/build.py's gripper has: z points out of the gripper along link 6's z axis, at the
+midpoint of the jaws. IK is damped least squares on the pose error, with the joint limits as clips.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+from twin_tools import dh, kdb
+from twin_tools.kdb import si
+
+GRIPPER = "grippers/gripper.md"
+
+
+class Arm:
+    def __init__(self):
+        self.rows = [dh.row(f"joints/j{n}.md") for n in range(1, 7)]
+        self.lower = np.array([si(f"joints/j{n}.md", "lower_limit") for n in range(1, 7)])
+        self.upper = np.array([si(f"joints/j{n}.md", "upper_limit") for n in range(1, 7)])
+        self.velocity = np.array([si(f"joints/j{n}.md", "velocity_limit") for n in range(1, 7)])
+        # the grasp frame in link 6's frame: the gripper base's height plus half a jaw's length, along z
+        self.grasp_z = si(GRIPPER, "base_size_z") + si(GRIPPER, "jaw1_size_z") / 2
+
+    def fk(self, q) -> np.ndarray:
+        """The grasp frame in the world, 4x4."""
+        T = dh.frames(self.rows, list(q))[6]
+        g = np.eye(4)
+        g[2, 3] = self.grasp_z
+        return T @ g
+
+    def pose_error(self, q, target: np.ndarray) -> np.ndarray:
+        cur = self.fk(q)
+        pos = target[:3, 3] - cur[:3, 3]
+        R = target[:3, :3] @ cur[:3, :3].T
+        rot = 0.5 * np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]])  # small-angle axis of R
+        return np.concatenate([pos, rot])
+
+    def jacobian(self, q, eps: float = 1e-6) -> np.ndarray:
+        base = self.fk(q)
+        J = np.zeros((6, 6))
+        for i in range(6):
+            dq = np.array(q, dtype=float)
+            dq[i] += eps
+            cur = self.fk(dq)
+            J[:3, i] = (cur[:3, 3] - base[:3, 3]) / eps
+            R = cur[:3, :3] @ base[:3, :3].T
+            J[3:, i] = 0.5 * np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]]) / eps
+        return J
+
+    def ik(self, target: np.ndarray, q0, iterations: int = 200, damping: float = 0.02, tol: float = 1e-4):
+        """(q, converged) near q0, clipped to the joint limits. The orientation error is weighted like the position's."""
+        q = np.clip(np.array(q0, dtype=float), self.lower, self.upper)
+        for _ in range(iterations):
+            err = self.pose_error(q, target)
+            if np.linalg.norm(err[:3]) < tol and np.linalg.norm(err[3:]) < 1e-3:
+                return q, True
+            J = self.jacobian(q)
+            step = J.T @ np.linalg.solve(J @ J.T + damping**2 * np.eye(6), err)
+            q = np.clip(q + np.clip(step, -0.3, 0.3), self.lower, self.upper)
+        err = self.pose_error(q, target)
+        return q, bool(np.linalg.norm(err[:3]) < 2e-3 and np.linalg.norm(err[3:]) < 2e-2)
+
+
+def down_pose(x: float, y: float, z: float, yaw: float = 0.0) -> np.ndarray:
+    """A grasp frame at (x, y, z) with its z axis pointing down and its x axis at yaw about the vertical."""
+    c, s = np.cos(yaw), np.sin(yaw)
+    T = np.eye(4)
+    T[:3, :3] = np.array([[c, s, 0.0], [s, -c, 0.0], [0.0, 0.0, -1.0]])  # x = (c, s, 0), z = (0, 0, -1), y = z cross x
+    T[:3, 3] = (x, y, z)
+    return T
