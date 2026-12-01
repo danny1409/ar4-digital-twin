@@ -61,9 +61,9 @@ def _ramp_jaws(target: wp.array(dtype=float), jaw1: wp.array(dtype=int), jaw2: w
 
 class Sim:
     def __init__(self, num_envs: int, device: str = "cuda:0", capture: bool = True, ground_z: float = TABLE_Z,
-                 jaw_force_scale: float = 1.0):
-        """jaw_force_scale scales the jaws' effort limit and gains: for experiments only; the twin's value is the kDB's."""
-        self.n, self.device, self._jaw_scale = num_envs, device, jaw_force_scale
+                 jaw_force_scale: float = 1.0, contact_gap: float = CONTACT_GAP):
+        """jaw_force_scale and contact_gap are for experiments only; the defaults are the kDB's value and the guide's."""
+        self.n, self.device, self._jaw_scale, self._gap = num_envs, device, jaw_force_scale, contact_gap
         K = kdb
         kdb.use(REPO / "kdb")
         twin = _load_twin()
@@ -86,6 +86,7 @@ class Sim:
         self.model = model = main.finalize(device=device)
         assert model.body_count == num_envs * BODIES and model.joint_dof_count == num_envs * DOFS, "unexpected world layout"
         self._contacts_and_drives()
+        self._gravity = tuple(float(g) for g in model.gravity.numpy()[0])
         self.solver = newton.solvers.SolverMuJoCo(model, use_mujoco_cpu=False, cone="elliptic", impratio=10.0,
                                                   nconmax=128, njmax=256)
         self.states = [model.state(), model.state()]
@@ -144,7 +145,7 @@ class Sim:
         m.shape_material_ke.assign(ke)
         m.shape_material_kd.assign(kd)
         m.shape_material_mu.assign(np.full(m.shape_count, CUBE_FRICTION, dtype=np.float32))
-        m.shape_gap.assign(np.full(m.shape_count, CONTACT_GAP, dtype=np.float32))
+        m.shape_gap.assign(np.full(m.shape_count, self._gap, dtype=np.float32))
         qd_start = m.joint_qd_start.numpy()
         effort, velocity = m.joint_effort_limit.numpy(), m.joint_velocity_limit.numpy()
         mode, gain_p, gain_d = m.joint_target_mode.numpy(), m.joint_target_ke.numpy(), m.joint_target_kd.numpy()
@@ -200,6 +201,11 @@ class Sim:
         """Recompute body poses from the joint coordinates and copy the arm and jaw targets from them."""
         newton.eval_fk(self.model, self.states[0].joint_q, self.states[0].joint_qd, self.states[0])
         self.states[1].assign(self.states[0])
+
+    def set_gravity(self, on: bool) -> None:
+        """Gravity on or off in every world (the guide closes the jaws with it off). The captured graph reads the array."""
+        self.model.set_gravity(self._gravity if on else (0.0, 0.0, 0.0))
+        self.solver.notify_model_changed(newton.ModelFlags.MODEL_PROPERTIES)
 
     def hold_targets(self) -> torch.Tensor:
         """The arm's current joint positions (n, 6), which are also where the targets should start."""

@@ -57,7 +57,7 @@ class Plan:
     def steps(self, q_prev, q, minimum: int = 6) -> int:
         """Control steps to move between two joint vectors at the joints' velocity limits, with a margin for tracking lag."""
         travel = np.abs(np.asarray(q) - np.asarray(q_prev)) / (self.arm.velocity / CONTROL_HZ)
-        return max(minimum, int(np.ceil(1.4 * travel.max())) + 6)
+        return max(minimum, int(np.ceil(2.0 * travel.max())) + 6)  # a min-jerk move peaks at 1.875x its average speed
 
     def best_yaw(self, q0, xy, cube_yaw: float):
         """Of the four yaws that straddle the cube, the one reachable with the least wrist travel."""
@@ -119,11 +119,16 @@ def run_segments(sim, view, plans: list, hold_check=None):
     """Execute each world's segment list in lockstep; returns per-step predicate traces. A world with no plan holds still."""
     n = sim.n
     longest = max((sum(s for _, _, s in p) for p in plans if p), default=0)
+    start = sim.target[sim.arm_idx].cpu().numpy()
     schedule = []
-    for p in plans:
-        steps = []
+    for w, p in enumerate(plans):
+        steps, q_prev = [], start[w]
         for q, opening, count in (p or []):
-            steps += [(q, opening)] * count
+            for k in range(1, count + 1):  # a minimum-jerk move: smooth in position, velocity and acceleration
+                s = k / count
+                blend = 10 * s**3 - 15 * s**4 + 6 * s**5
+                steps.append((q_prev + (np.asarray(q) - q_prev) * blend, opening))
+            q_prev = np.asarray(q)
         steps += [(steps[-1][0], steps[-1][1])] * (longest - len(steps)) if steps else []
         schedule.append(steps)
     trace = []

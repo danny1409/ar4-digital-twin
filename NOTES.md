@@ -147,6 +147,27 @@ pipeline guide, a policy cannot avoid the lapses, because the jaw command is onl
 *Question for staff: is a stall-torque grip force expected, and what penetration does the course's
 `holding` allow?*
 
+### Audit of the environment against the pipeline guide
+
+Every row of the guide's settings table is as the guide has it: solver step 1e-3 s, 20 solver steps
+per 50 Hz control step, SolverMuJoCo on the GPU with an elliptic cone and impratio 10, friction 0.8
+on every shape, a 5 mm contact gap, contact time constant 2e-3 s with damping ratio 1 (shape
+ke 250000, kd 1000), twin-twin collisions filtered, nconmax 128 and njmax 256, arm drives
+ke = effort / 0.05 rad and jaw drives ke = effort / 1 mm with kd = effort / velocity limit, and the
+jaw target ramping one stroke per 0.1 s at every solver step inside the CUDA graph. `twin-check`'s
+grasp (0.03 mm penetration) uses contacts 16 times stiffer (0.5 ms, dt 0.25 ms), which the guide's
+settings do not use; the environment's static hold settles to 0.5 to 0.8 mm, against the guide's
+1.34 mm at dt 1e-3. Closing with gravity off for the first 0.2 s made no difference.
+
+Two things did matter. The scripted controller's arm motion was piecewise-constant speed with
+abrupt changes, which is the "jumpy targets" the guide warns about; with minimum-jerk
+trajectories between waypoints, pick then place at the kDB's 126.6 N succeeds in **14/16**
+episodes (11/16 before). And the penetration spikes are the impact as the jaws arrive (median
+peak 3.2 mm, a few steps), not the hold: while the cube is clamped its typical penetration is
+0.5 mm. The remaining failures are the cube sliding toward the jaw tips and dropping during the
+carry (world 6 above); with the force at 126 N a cube that sits slightly off-flat is squeezed out.
+The force question therefore stays open for course staff, as above.
+
 ## cad/ar4.FCStd
 
 `starter/twinagent/assemble.py` builds it in the container: each link is a rigid copy of its
