@@ -55,7 +55,7 @@ def test_the_commands(tmp_path, monkeypatch, capsys):
     (tmp_path / "kdb.toml").write_text('base_url = "http://localhost:1/v1"\nmodel = "m"\n')
     seen = []
     monkeypatch.setattr(ingest, "extraction_agent", lambda *a, **k: type("A", (), {
-        "run_sync": lambda self, prompt, deps: seen.append(deps.pages) or type("R", (), {"output": ingest.Found()})()})())
+        "run_sync": lambda self, prompt, deps, **k: seen.append(deps.pages) or type("R", (), {"output": ingest.Found()})()})())
     pdf = tmp_path / "m.pdf"
     c = canvas.Canvas(str(pdf))
     for n in range(1, 6):
@@ -68,3 +68,53 @@ def test_the_commands(tmp_path, monkeypatch, capsys):
     assert cli.main(base + ["ingest", str(pdf), "--pages", "9"]) == 1
     assert cli.main(base + ["links", "--material", "materials/none.md"]) == 1
     assert "not a Material page" in capsys.readouterr().err
+
+
+
+def test_cell_ranges(tmp_path):
+    import openpyxl
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Sheet1"
+    ws["A4"], ws["A5"], ws["B5"], ws["A12"], ws["E12"], ws["E13"], ws["F12"] = "J1 ( -170 / 170 )", "J2", 7, "joint", 64.2, 305, 999
+    wb.create_sheet("Other")["A1"] = 5
+    path = tmp_path / "dh.xlsx"
+    wb.save(path)
+    got = pages.parse_cells("Sheet1!A4:A5, Sheet1!A12:E13")
+    assert got == {"Sheet1": [(4, 1, 5, 1), (12, 1, 13, 5)]}
+    chunks = list(pages.sheet_chunks_in(path, got))
+    assert [c.sheet for c, _ in chunks] == ["Sheet1"]  # Other has no range, so it is skipped
+    prompt = chunks[0][1]
+    assert "A4: J1 ( -170 / 170 )" in prompt and "E12: 64.2" in prompt and "E13: 305" in prompt
+    assert "B5" not in prompt and "F12" not in prompt and "999" not in prompt
+    for bad in ("A4:A9", "Sheet1!A9:A4", "Sheet1!4A", ""):
+        with pytest.raises(ValueError):
+            pages.parse_cells(bad)
+    with pytest.raises(ValueError, match="no sheet Nope"):
+        list(pages.sheet_chunks_in(path, {"Nope": [(1, 1, 1, 1)]}))
+
+
+def test_theta_offsets_come_from_theta_minus_the_example_pose(tmp_path):
+    import math
+
+    from twinagent import dh
+
+    root = tmp_path / "kdb"
+    theta = [0, -math.pi / 2, math.pi, 0, math.pi / 2, 0]   # the workbook's cached Theta column
+    q = [0, 0, 0, 0, math.pi / 2, 0]                         # its example pose: J5 sits at 90 degrees
+    for n in range(1, 7):
+        ingest._write(root / f"joints/j{n}.md", {
+            "type": "Joint", "title": f"J{n}", "sources": [{"id": "s", "resource": "/d.xlsx", "cell": "B1", "value": "1"}],
+            "quantities": {"dh_theta": {"value": theta[n - 1], "unit": "rad", "source": "s"},
+                           "example_q": {"value": q[n - 1], "unit": "rad", "source": "s"},
+                           "dh_theta_offset": {"value": theta[n - 1], "unit": "rad", "source": "s"}}}, "# J\n")
+    assert len(dh.derive_theta_offsets(root)) == 6
+    got = {n: ingest._read(root / f"joints/j{n}.md")[0]["quantities"]["dh_theta_offset"] for n in range(1, 7)}
+    assert got[5]["value"] == 0 and "formula" in got[5] and "source" not in got[5]   # the wrong 1.5708 is gone
+    assert got[2]["value"] == pytest.approx(-math.pi / 2) and got[3]["value"] == pytest.approx(math.pi)
+    errs = [f for f in validate(root).findings if f.rule == "ar4.formula"]
+    assert not errs, errs                                    # the checker recomputes every formula and agrees
+    ingest._write(root / "joints/j4.md", {"type": "Joint", "title": "J4", "quantities": {}, "sources": []}, "# J4\n")
+    with pytest.raises(ValueError, match="j4.md lacks dh_theta, example_q"):
+        dh.derive_theta_offsets(root)

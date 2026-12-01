@@ -29,7 +29,9 @@ from kdb_tools.validate import validate
 from kdb_tools.agent import CellValue, Chunk, Quote, extraction_agent, pdf_chunks, sheet_chunks
 from kdb_tools.config import Config, model_from
 
-from .pages import pdf_chunks_in
+from pydantic_ai.usage import UsageLimits
+
+from .pages import pdf_chunks_in, sheet_chunks_in
 from .settings import settings
 from kdb_tools.sheet import SUFFIXES as SHEETS
 from pydantic import BaseModel, Field
@@ -74,8 +76,18 @@ INSTRUCTIONS = (
     "- Use page_type Gripper only for the servo gripper. Never file a joint or axis as the gripper.\n"
     "- Skip steps per revolution, steps per degree and steps per mm.\n"
     "- Skip per-degree and per-revolution conversion factors.\n"
-    "- Joint limits are lower_limit and upper_limit; DH values are dh_theta_offset, dh_alpha, dh_d and dh_a."
+    "- Joint limits are lower_limit and upper_limit; DH values are dh_alpha, dh_d and dh_a.\n"
+    "- In the kinematic-model workbook (ar4-dh), rows 1 to 6 of the DH table are joints J1 to J6. Record each "
+    "Theta cell (B13:B18) as dh_theta in rad; it is not an offset. Record the example joint angles C4:C9 as "
+    "example_q in rad, rows 4 to 9 being J1 to J6 in order. Record alpha as dh_alpha (rad), d as dh_d (mm) and "
+    "a as dh_a (mm), zeros included. Do not record dh_theta_offset and do not record joint limits from it.\n"
+    "Tools: the document you are reading is named on the first line of the prompt. Extract only from the text "
+    "in the prompt, and use the tools only to check a citation you have already chosen, in that document. "
+    "Never search other documents."
 )  # yours to improve
+
+
+REQUESTS_PER_CHUNK = 8  # a confused chunk fails fast instead of looping
 
 
 def make_agent(model, root: Path | None = None, settings: dict | None = None) -> Agent[Chunk, Found]:
@@ -83,20 +95,24 @@ def make_agent(model, root: Path | None = None, settings: dict | None = None) ->
     return extraction_agent(model, Found, INSTRUCTIONS, root=root, settings=settings)
 
 
-def chunks(document: Path, pages_per_chunk: int = 3, pages: list[int] | None = None):
+def chunks(document: Path, pages_per_chunk: int = 3, pages: list[int] | None = None, cells: dict | None = None):
     if document.suffix.lower() in SHEETS:
+        if cells:
+            return sheet_chunks_in(document, cells)
         return sheet_chunks(document)
     if pages:
         return pdf_chunks_in(document, pages, pages_per_chunk)
     return pdf_chunks(document, pages_per_chunk)
 
 
-def ingest(root: Path, document: Path, cfg: Config, pages: list[int] | None = None) -> Found:
+def ingest(root: Path, document: Path, cfg: Config, pages: list[int] | None = None,
+           cells: dict | None = None) -> Found:
     agent = make_agent(model_from(cfg), root, settings(cfg))
     found = Found()
-    for chunk, prompt in chunks(document, pages=pages):
+    for chunk, prompt in chunks(document, pages=pages, cells=cells):
+        prompt = f"Document: {document.stem}\n{prompt}"  # the name the tools know it by
         guard.check(prompt, cfg.context)
-        out = agent.run_sync(prompt, deps=chunk).output
+        out = agent.run_sync(prompt, deps=chunk, usage_limits=UsageLimits(request_limit=REQUESTS_PER_CHUNK)).output
         found.from_text += out.from_text
         found.from_cells += out.from_cells
     write_pages(root, document, found)

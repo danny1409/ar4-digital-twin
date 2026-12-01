@@ -152,7 +152,7 @@ def test_ingest_writes_a_page_that_passes_both_checks(tmp_path, gears, monkeypat
     (tmp_path / "kdb.toml").write_text('base_url = "http://localhost:1/v1"\nmodel = "m"\n')
     found = ingest.Found(from_cells=[ingest.FromCell(**ratio())])
     monkeypatch.setattr(ingest, "extraction_agent", lambda *a, **k: type("A", (), {
-        "run_sync": lambda self, prompt, deps: type("R", (), {"output": found})()})())
+        "run_sync": lambda self, prompt, deps, **k: type("R", (), {"output": found})()})())
     kdb = tmp_path / "kdb"
     assert cli.main(["--config", str(tmp_path / "kdb.toml"), "--kdb", str(kdb), "ingest", str(gears)]) == 0
     assert (kdb / "documents" / gears.name).is_file()  # copied in, so the source resolves inside the bundle
