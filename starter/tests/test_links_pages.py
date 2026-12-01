@@ -88,10 +88,10 @@ def test_cell_ranges(tmp_path):
     prompt = chunks[0][1]
     assert "A4: J1 ( -170 / 170 )" in prompt and "E12: 64.2" in prompt and "E13: 305" in prompt
     assert "B5" not in prompt and "F12" not in prompt and "999" not in prompt
-    for bad in ("A4:A9", "Sheet1!A9:A4", "Sheet1!4A", ""):
+    for bad in ("!A4:A9", "Sheet1!A9:A4", "Sheet1!4A", ""):
         with pytest.raises(ValueError):
             pages.parse_cells(bad)
-    with pytest.raises(ValueError, match="no sheet Nope"):
+    with pytest.raises(ValueError, match="no sheet 'Nope'"):
         list(pages.sheet_chunks_in(path, {"Nope": [(1, 1, 1, 1)]}))
 
 
@@ -142,3 +142,15 @@ def test_joint_ranges_are_parsed_and_cited_with_the_cells_own_text(tmp_path):
     assert ingest._read(kdb / "joints" / "j3.md")[0]["quantities"]["lower_limit"]["value"] == -89
     with pytest.raises(ValueError, match="not a joint range"):
         limits.read_ranges(kdb / "documents" / "dh.xlsx", "Sheet1", "A4", "A7")
+
+
+def test_a_csv_range_has_no_sheet_name(tmp_path):
+    csv = tmp_path / "driver-values.csv"
+    csv.write_text("name,value,unit\nj1_velocity_limit,60,deg/s\nj2_velocity_limit,60,deg/s\nnote,999,x\n")
+    got = pages.parse_cells("B2:B3")
+    assert got == {"": [(2, 2, 3, 2)]}
+    (chunk, prompt), = list(pages.sheet_chunks_in(csv, got))
+    assert chunk.sheet is None and prompt.startswith("=== driver-values.csv ===")
+    assert "B2: 60" in prompt and "B3: 60" in prompt and "999" not in prompt and "A2" not in prompt
+    with pytest.raises(ValueError, match="no sheet 'Nope'"):
+        list(pages.sheet_chunks_in(csv, {"Nope": [(1, 1, 1, 1)]}))
