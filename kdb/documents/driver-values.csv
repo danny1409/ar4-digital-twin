@@ -1,0 +1,7 @@
+name,value,unit,repo,file,commit,line,key
+j1_velocity_limit,60,deg/s,aegean-ai/ar4_ros_driver,annin_ar4_firmware/AR4_teensy/AR4_teensy.ino,cd7868a0571fc2e2b8575214ec5058974b24049c,152,JOINT_MAX_SPEED[0]
+j2_velocity_limit,60,deg/s,aegean-ai/ar4_ros_driver,annin_ar4_firmware/AR4_teensy/AR4_teensy.ino,cd7868a0571fc2e2b8575214ec5058974b24049c,152,JOINT_MAX_SPEED[1]
+j3_velocity_limit,60,deg/s,aegean-ai/ar4_ros_driver,annin_ar4_firmware/AR4_teensy/AR4_teensy.ino,cd7868a0571fc2e2b8575214ec5058974b24049c,152,JOINT_MAX_SPEED[2]
+j4_velocity_limit,60,deg/s,aegean-ai/ar4_ros_driver,annin_ar4_firmware/AR4_teensy/AR4_teensy.ino,cd7868a0571fc2e2b8575214ec5058974b24049c,152,JOINT_MAX_SPEED[3]
+j5_velocity_limit,60,deg/s,aegean-ai/ar4_ros_driver,annin_ar4_firmware/AR4_teensy/AR4_teensy.ino,cd7868a0571fc2e2b8575214ec5058974b24049c,152,JOINT_MAX_SPEED[4]
+j6_velocity_limit,60,deg/s,aegean-ai/ar4_ros_driver,annin_ar4_firmware/AR4_teensy/AR4_teensy.ino,cd7868a0571fc2e2b8575214ec5058974b24049c,152,JOINT_MAX_SPEED[5]

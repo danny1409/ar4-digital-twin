@@ -81,6 +81,8 @@ INSTRUCTIONS = (
     "Theta cell (B13:B18) as dh_theta in rad; it is not an offset. Record the example joint angles C4:C9 as "
     "example_q in rad, rows 4 to 9 being J1 to J6 in order. Record alpha as dh_alpha (rad), d as dh_d (mm) and "
     "a as dh_a (mm), zeros included. Do not record dh_theta_offset and do not record joint limits from it.\n"
+    "- In driver-values.csv, column A names the joint and quantity; record column B as that quantity, with the "
+    "unit in column C. Never record the commit, line or key columns.\n"
     "Tools: the document you are reading is named on the first line of the prompt. Extract only from the text "
     "in the prompt, and use the tools only to check a citation you have already chosen, in that document. "
     "Never search other documents."
