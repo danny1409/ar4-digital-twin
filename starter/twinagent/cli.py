@@ -10,7 +10,7 @@ from pathlib import Path
 from kdb_tools import config, guard
 from pydantic_ai.exceptions import UsageLimitExceeded
 
-from . import cad, dh, freecad, ingest, links, pages
+from . import cad, dh, freecad, ingest, limits, links, pages
 from .settings import settings
 
 DEFAULT_FREECAD = ["docker/run.sh", "twin-blwfish"]
@@ -36,10 +36,19 @@ def main(argv: list[str] | None = None) -> int:
     lk = sub.add_parser("links", help="write the Link pages and connect each joint to its parent and child")
     lk.add_argument("--material", required=True, help="the Material page every link names, such as materials/aluminum.md")
     sub.add_parser("dh-offsets", help="derive dh_theta_offset = dh_theta - example_q on every joint page")
+    lm = sub.add_parser("limits", help="read joint ranges written as text in one spreadsheet column")
+    lm.add_argument("document", type=Path)
+    lm.add_argument("--sheet", required=True)
+    lm.add_argument("first")
+    lm.add_argument("last")
     args = p.parse_args(argv)
     try:
         if args.cmd == "links":  # structure only: needs no model
             for rel in links.write_links(args.kdb, args.material):
+                print(rel)
+            return 0
+        if args.cmd == "limits":  # parsed from the cells' own text: needs no model
+            for rel in limits.write_ranges(args.kdb, args.document, args.sheet, args.first, args.last):
                 print(rel)
             return 0
         if args.cmd == "dh-offsets":  # a formula over cited values: needs no model

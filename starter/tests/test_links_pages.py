@@ -118,3 +118,27 @@ def test_theta_offsets_come_from_theta_minus_the_example_pose(tmp_path):
     ingest._write(root / "joints/j4.md", {"type": "Joint", "title": "J4", "quantities": {}, "sources": []}, "# J4\n")
     with pytest.raises(ValueError, match="j4.md lacks dh_theta, example_q"):
         dh.derive_theta_offsets(root)
+
+
+def test_joint_ranges_are_parsed_and_cited_with_the_cells_own_text(tmp_path):
+    import openpyxl
+    from kdb_tools.ground import ground
+
+    from twinagent import limits
+
+    kdb = tmp_path / "kdb"
+    (kdb / "documents").mkdir(parents=True)
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Sheet1"
+    for i, text in enumerate(["J1  *  ( -170 / 170 )", "J2 * ( -42  /  90 )", "J3 * ( -89  / 52 )"], start=4):
+        ws[f"A{i}"] = text
+    wb.save(kdb / "documents" / "dh.xlsx")
+    limits.write_ranges(kdb, kdb / "documents" / "dh.xlsx", "Sheet1", "A4", "A6")
+    fm, _ = ingest._read(kdb / "joints" / "j2.md")
+    assert fm["quantities"]["lower_limit"]["value"] == -42 and fm["quantities"]["upper_limit"]["value"] == 90
+    assert fm["sources"][0]["value"] == "J2 * ( -42  /  90 )"   # the cell's own text, spacing kept
+    assert ground(kdb).errors == 0
+    assert ingest._read(kdb / "joints" / "j3.md")[0]["quantities"]["lower_limit"]["value"] == -89
+    with pytest.raises(ValueError, match="not a joint range"):
+        limits.read_ranges(kdb / "documents" / "dh.xlsx", "Sheet1", "A4", "A7")
