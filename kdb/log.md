@@ -43,3 +43,12 @@
 - joints/j4.md#effort_limit: motor rule (motor 5.896 N m, gearbox 11.2 N m), motor binds
 - joints/j5.md#effort_limit: motor_direct rule (motor_direct 4.328 N m)
 - joints/j6.md#effort_limit: motor rule (motor 2.35 N m, gearbox 8.5 N m), motor binds
+- ingested /documents/AR4-MK4-Robot-Manul-1.1.pdf: 2 quantities into 1 pages (links/profile.md)
+- derived link dimensions: tube 25.4 x 0.889 mm (inches * 25.4) on 8 pages
+- links/base.md#length: 25.4 mm from stub
+- links/link-1.md#length: 181.503 mm from hypotenuse of dh_d and dh_a
+- links/link-2.md#length: 305 mm from dh_a
+- links/link-3.md#length: 25.4 mm from stub
+- links/link-4.md#length: 222.63 mm from dh_d
+- links/link-5.md#length: 25.4 mm from stub
+- links/link-6.md#length: 41 mm from dh_d

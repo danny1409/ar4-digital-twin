@@ -2,10 +2,16 @@
 type: Link
 title: Base
 material: /materials/aluminum-6061-t6.md
-generated: {by: twinagent ingest, at: '2026-12-01T12:31:51+00:00'}
-quantities: {}
+generated: {by: twinagent ingest, at: '2026-12-01T13:26:44+00:00'}
+quantities:
+  tube_od: {value: 25.4, unit: mm, formula: /links/profile.md#tube_od}
+  tube_wall: {value: 0.889, unit: mm, formula: /links/profile.md#tube_wall}
+  length: {value: 25.4, unit: mm, formula: /links/profile.md#tube_od}
 ---
 
 # Base
 
+- tube_od: 25.4 mm = `/links/profile.md#tube_od`
+- tube_wall: 0.889 mm = `/links/profile.md#tube_wall`
+- length: 25.4 mm = `/links/profile.md#tube_od`
 

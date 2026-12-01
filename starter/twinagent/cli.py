@@ -10,7 +10,7 @@ from pathlib import Path
 from kdb_tools import config, guard
 from pydantic_ai.exceptions import ModelHTTPError, UsageLimitExceeded
 
-from . import cad, dh, effort, freecad, ingest, limits, links, pages
+from . import cad, dh, dims, effort, freecad, ingest, limits, links, pages
 from .settings import settings
 
 DEFAULT_FREECAD = ["docker/run.sh", "twin-blwfish"]
@@ -41,6 +41,7 @@ def main(argv: list[str] | None = None) -> int:
     lm.add_argument("--sheet", required=True)
     lm.add_argument("first")
     lm.add_argument("last")
+    sub.add_parser("link-dims", help="write the placeholder link geometry as formulas over cited values")
     ef = sub.add_parser("effort-limits", help="derive each joint's effort_limit from its motor and gearbox pages")
     ef.add_argument("--rule", action="append", default=[], metavar="JN=RULE",
                     help="such as J3=gearbox; rules are auto, motor, gearbox, skip")
@@ -52,6 +53,10 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.cmd == "limits":  # parsed from the cells' own text: needs no model
             for rel in limits.write_ranges(args.kdb, args.document, args.sheet, args.first, args.last):
+                print(rel)
+            return 0
+        if args.cmd == "link-dims":  # formulas over cited values: needs no model
+            for rel in dims.derive_link_dims(args.kdb):
                 print(rel)
             return 0
         if args.cmd == "effort-limits":  # a formula over cited values: needs no model

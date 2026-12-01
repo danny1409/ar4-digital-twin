@@ -53,12 +53,19 @@ original file sits beside it in `kdb/documents/`. Open questions for course staf
 
 ## Known gaps
 
-- **Link cross-sections (placeholder, decided, not yet in the kDB).** The only citable cross-section
-  is the J4 main-shaft tube on manual p27 (1 in OD, 0.035 in wall, 116.3 mm long). Motor frame sizes
-  and the link cross-sections on the chapter 1 and 2 drawings are not citable: the datasheet
-  drawing text is split into single characters, and the manual's drawings are images. Until staff
-  answer, every link uses the p27 tube as its cross-section, with lengths from the DH `a` and `d`.
-  *Question for staff: how are image-only dimensions (p359, chapters 1 and 2) to be cited?*
+- **Link geometry is a placeholder tube.** The only citable cross-section is the J4 main-shaft tube
+  on manual p27: 1 in OD and 0.035 in wall, stated in inches (the profile's units are only m and
+  mm). `links/profile.md` holds the two inch counts, each cited (`tube_od_inches`,
+  `tube_wall_inches`), and `twin link-dims` writes `tube_od = tube_od_inches * 25.4` and
+  `tube_wall = tube_wall_inches * 25.4` as formulas, so the conversion is visible and recomputed by
+  `okf-validate`. Every link uses that tube. Its length is the link's own DH offset: `dh_a`,
+  `dh_d`, or `sqrt(dh_d^2 + dh_a^2)` (link-1, which has both). Links with no offset (link-3, link-5)
+  and the base are a stub one `tube_od` long. Motor frame sizes and the cross-sections on the
+  chapter 1 and 2 drawings are not citable: the datasheet drawing text is split into single
+  characters, and the manual's drawings are images.
+  *Question for staff: how are image-only dimensions (p359, chapters 1 and 2) to be cited?* The
+  base is fixed to the world, so its stub does not affect the dynamics. p359 shows a base footprint
+  of about 211.42 x 324 mm as an image; replace the stub if staff allow citing it.
 - **Mass against the manual's 12.25 kg** (p360, robot weight with aluminum). Not measured yet.
   `twin-check` reports the twin's total mass once `twin/build.py` exists. With tube-profile
   placeholder links it is not expected to match, and any gap will be recorded here.

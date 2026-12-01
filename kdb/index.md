@@ -18,6 +18,7 @@
 - [Link 4](/links/link-4.md)
 - [Link 5](/links/link-5.md)
 - [Link 6](/links/link-6.md)
+- [profile link](/links/profile.md)
 
 ## motors
 
