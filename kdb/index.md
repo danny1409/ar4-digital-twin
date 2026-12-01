@@ -19,6 +19,12 @@
 - [Link 5](/links/link-5.md)
 - [Link 6](/links/link-6.md)
 
+## motors
+
+- [J1 motor](/motors/j1.md)
+- [J4 motor](/motors/j4.md)
+- [J6 motor](/motors/j6.md)
+
 ## gearboxes
 
 - [J1 gearbox](/gearboxes/j1.md)

@@ -50,7 +50,12 @@ class Stated(BaseModel):
 
 
 class FromText(Quote, Stated):
-    pass
+    near: str | None = Field(default=None, description=(
+        "only when the quoted text occurs more than once on the page: the text of the row label to the left of the "
+        "value, such as MAX.PERMISSIBLE TORQUE(Nm), so the right occurrence is cited"))
+
+
+GEARBOX_QUANTITIES = ("ratio", "efficiency", "max_torque")  # a Gearbox page holds nothing else
 
 
 class FromCell(CellValue, Stated):
@@ -83,7 +88,11 @@ INSTRUCTIONS = (
     "a as dh_a (mm), zeros included. Do not record dh_theta_offset and do not record joint limits from it.\n"
     "- For a motor or gearbox datasheet, the entity is the joint it drives (J1 to J6), not the part number. "
     "Name the motor's holding torque holding_torque, and the gearbox's efficiency (unit 1) and max permissible "
-    "torque efficiency and max_torque.\n"
+    "torque efficiency and max_torque. File only the row 'MAX PERMISSIBLE TORQUE' as max_torque, never 'MOMENT "
+    "PERMISSIBLE TORQUE'. A percentage efficiency is a fraction with unit 1 (94% is 0.94). Skip the gear ratio. "
+    "In these tables the row label and its value are separate cells, so quote the value cell alone; when the "
+    "same number appears in several cells, set near to the row label to its left, such as "
+    "MAX.PERMISSIBLE TORQUE(Nm) or EFFICIENCY, so the right cell is cited.\n"
     "- For a material datasheet, the entity is the alloy and temper, such as Aluminum 6061-T6, and page_type "
     "Material. Record only its density, in g/cm^3 (g/cc is the same unit). A property table's row label and value "
     "sit in separate cells, so quote the value cell alone, such as 2.7 g/cc.\n"
@@ -115,6 +124,7 @@ def chunks(document: Path, pages_per_chunk: int = 3, pages: list[int] | None = N
 
 def ingest(root: Path, document: Path, cfg: Config, pages: list[int] | None = None,
            cells: dict | None = None) -> Found:
+    document = upright(document)  # a rotated PDF is read, quoted and highlighted as its upright copy
     agent = make_agent(model_from(cfg), root, settings(cfg))
     found = Found()
     for chunk, prompt in chunks(document, pages=pages, cells=cells):
@@ -180,16 +190,54 @@ def _cell_source(resource: str, document: Path, item: FromCell) -> dict:
     return src
 
 
-def _quote_source(resource: str, document: Path, item: FromText, pdf) -> dict | None:
-    """A sentence source with the quote's bbox on its page, or None if the quote is not there."""
+def upright(document: Path) -> Path:
+    """The document itself, or for a PDF with rotated pages a copy beside it, named <stem>-upright.pdf, with the
+    rotation applied to the page content. A rotated page makes the highlights miss their quotes in okf-ground."""
+    from pypdf import PdfReader, PdfWriter
+
+    if document.suffix.lower() != ".pdf":
+        return document
+    reader = PdfReader(document)
+    if not any((page.get("/Rotate") or 0) % 360 for page in reader.pages):
+        return document
+    out = document.with_name(f"{document.stem}-upright.pdf")
+    writer = PdfWriter()
+    for page in reader.pages:
+        writer.add_page(page).transfer_rotation_to_content()
+    with open(out, "wb") as fh:
+        writer.write(fh)
+    return out
+
+
+def _span_on_row(page, spans: list, label: str) -> list | None:
+    """Of several occurrences of a quote, the one on the same row as the label and to its right, nearest first."""
+    best = None
+    for label_box in find_quote(page, label):
+        for span in spans:
+            if abs(span[1] - label_box[1]) <= 2 and span[0] >= label_box[2] - 1:
+                gap = span[0] - label_box[2]
+                if best is None or gap < best[0]:
+                    best = (gap, span)
+    return best[1] if best else None
+
+
+def _quote_source(resource: str, document: Path, item: FromText, pdf) -> dict | str:
+    """A sentence source with the quote's bbox on its page, or the reason there is none."""
     if not 1 <= item.page <= len(pdf.pages):
-        return None
-    spans = find_quote(pdf.pages[item.page - 1], item.quote)
+        return f"the document has no page {item.page}"
+    page = pdf.pages[item.page - 1]
+    spans = find_quote(page, item.quote)
     if not spans:
-        return None
+        return f"quote not found on page {item.page}"
+    span = spans[0]
+    if len(spans) > 1:
+        span = _span_on_row(page, spans, item.near) if item.near else None
+        if span is None:
+            return (f"quote {item.quote!r} occurs {len(spans)} times on page {item.page} and "
+                    + (f"none is on the row of {item.near!r}" if item.near else "no row label (near) was given"))
     digest = hashlib.sha1(item.quote.encode()).hexdigest()[:6]
     return {"id": _slug(f"{document.stem}-p{item.page}-{digest}"), "resource": resource, "page": item.page,
-            "quote": item.quote, "bbox": [round(v, 2) for v in spans[0]]}
+            "quote": item.quote, "bbox": [round(v, 2) for v in span]}
 
 
 def _footnote(src: dict) -> str:
@@ -280,16 +328,28 @@ def write_pages(root: Path, document: Path, found: Found) -> list[str]:
         fm.setdefault("sources", [])
         return fm
 
-    def put(item: Stated, src: dict) -> None:
+    def put(item: Stated, src: dict) -> bool:
+        """Record the quantity and its source; False if it was left out."""
+        if item.page_type == "Gearbox" and item.name not in GEARBOX_QUANTITIES:
+            log.append(f"skipped {item.entity} {item.name}: a Gearbox page holds only {', '.join(GEARBOX_QUANTITIES)}")
+            return False
         fm = page_for(item)
-        if src["id"] not in {s.get("id") for s in fm["sources"]}:
-            fm["sources"].append(src)
         old = fm["quantities"].get(item.name)
         new = {"value": _number(item.number), "unit": item.unit, "source": src["id"]}
-        if old and (old.get("value"), old.get("unit")) != (new["value"], new["unit"]):
-            log.append(f"{_page_rel(item)}#{item.name}: {old.get('value')} {old.get('unit')} replaced by "
-                       f"{new['value']} {new['unit']} from {src['id']}")
+        if old:
+            old_src = next((s for s in fm["sources"] if s.get("id") == old.get("source")), None)
+            if (old.get("value"), old.get("unit")) == (new["value"], new["unit"]):
+                if old_src and old_src.get("resource") != src["resource"]:  # same number from another document
+                    log.append(f"{_page_rel(item)}#{item.name}: {src['resource']} states the same value; "
+                               f"kept the citation of {old_src['resource']}")
+                    return False
+            else:
+                log.append(f"{_page_rel(item)}#{item.name}: {old.get('value')} {old.get('unit')} replaced by "
+                           f"{new['value']} {new['unit']} from {src['id']}")
+        if src["id"] not in {s.get("id") for s in fm["sources"]}:
+            fm["sources"].append(src)
         fm["quantities"][item.name] = new
+        return True
 
     for item in found.from_cells:
         put(item, _cell_source(resource, document, item))
@@ -300,11 +360,11 @@ def write_pages(root: Path, document: Path, found: Found) -> list[str]:
         with pdfplumber.open(document) as pdf:
             for item in found.from_text:
                 src = _quote_source(resource, document, item, pdf)
-                if src is None:
-                    log.append(f"skipped {item.entity} {item.name}: quote not found on page {item.page}")
+                if isinstance(src, str):
+                    log.append(f"skipped {item.entity} {item.name}: {src}")
                     continue
-                put(item, src)
-                marks.append((src["page"], src["quote"], src["id"], src["bbox"]))
+                if put(item, src):
+                    marks.append((src["page"], src["quote"], src["id"], src["bbox"]))
     if marks:
         hits = highlight(document, root / "annotated" / document.name, marks)
         log += [f"no highlight drawn for {m[2]}" for m, ok in zip(marks, hits) if not ok]
@@ -317,6 +377,9 @@ def write_pages(root: Path, document: Path, found: Found) -> list[str]:
     _append_log(root, [f"ingested {resource}: {n} quantities into {len(pages)} pages "
                        f"({', '.join(sorted(pages)) or 'none'})"] + log)
 
+    for line in log:
+        if line.startswith("skipped"):
+            print(f"ingest {line}", file=sys.stderr)
     written = sorted(pages)
     for report in (validate(root, pages=written), ground(root, pages=written)):
         for f in report.findings:

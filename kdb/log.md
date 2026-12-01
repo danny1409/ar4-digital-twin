@@ -8,3 +8,13 @@
 - ingested /documents/driver-values.csv: 6 quantities into 6 pages (joints/j1.md, joints/j2.md, joints/j3.md, joints/j4.md, joints/j5.md, joints/j6.md)
 - ingested /documents/aluminum-6061-t6.pdf: 1 quantities into 1 pages (materials/aluminum-6061-t6.md)
 - links: wrote 7 Link pages with material /materials/aluminum-6061-t6.md and connected the joints
+- ingested /documents/j1-17HS15-1684D-EG10-AR4-upright.pdf: 5 quantities into 2 pages (gearboxes/j1.md, motors/j1.md)
+- gearboxes/j1.md#ratio: /documents/j1-17HS15-1684D-EG10-AR4-upright.pdf states the same value; kept the citation of /documents/AR4-MK4-motor-step-calculations.xlsx
+- ingested /documents/j4-11HS20-0674D-EGS16-AR4-upright.pdf: 4 quantities into 2 pages (gearboxes/j4.md, motors/j4.md)
+- gearboxes/j4.md#ratio: /documents/j4-11HS20-0674D-EGS16-AR4-upright.pdf states the same value; kept the citation of /documents/AR4-MK4-motor-step-calculations.xlsx
+- ingested /documents/j6-14HS11-1004D-EGS20-AR4-upright.pdf: 4 quantities into 2 pages (gearboxes/j6.md, motors/j6.md)
+- gearboxes/j6.md#ratio: /documents/j6-14HS11-1004D-EGS20-AR4-upright.pdf states the same value; kept the citation of /documents/AR4-MK4-motor-step-calculations.xlsx
+- derived effort_limit on 3 joint pages
+- joints/j1.md#effort_limit: motor rule (motor 14.98 N m, gearbox 20 N m), motor binds
+- joints/j4.md#effort_limit: motor rule (motor 5.896 N m, gearbox 11.2 N m), motor binds
+- joints/j6.md#effort_limit: motor rule (motor 2.35 N m, gearbox 8.5 N m), motor binds

@@ -19,5 +19,22 @@
   alloy figure, not specific to one product form, and common structural alloys differ by only a
   few percent. The quote is the value cell alone ("2.7 g/cc") because the PDF's property table
   puts the row label and the value in separate cells.
+- **Motor datasheets are cited as straightened copies.** The Stepperonline gear-motor sheets are
+  landscape pages stored with `/Rotate 270`, and `okf-ground` cannot match a highlight on a rotated
+  page. `twin ingest` therefore writes `<name>-upright.pdf` beside the original (rotation applied to
+  the page content) and cites that copy. The originals stay in `kdb/documents/`. Open question for
+  course staff: may the kDB cite a straightened copy.
+- **J5 motor part number differs.** Manual p48 prints `17LS19-1684E-200G-AR4`; Stepperonline's AR4
+  package page lists `17E19S1684MB4-200RS-AR4` for J5 (holding torque 0.44 N m). Annin may have
+  changed the part between revisions. That datasheet is not ingested. J5 is a lead-screw drive, so
+  its `effort_limit` has to come from its own calculation, not from motor torque times a reduction.
+- **J2 and J3 datasheets have no text layer** (the text is converted to outlines, so `okf-ground`
+  has nothing to quote). Their values are not in the kDB yet. They wait for printed product pages
+  with real text. Open question for course staff: may the kDB cite a printed product page.
+- **effort_limit for J1, J4 and J6** is `holding_torque * total_reduction * efficiency` (the motor
+  binds in all three; the gearbox rating is higher). Holding torque is a standstill figure, so this
+  overstates what a stepper gives at speed. If the arm cannot lift in simulation, question this first.
+- **Dimensions on manual p359** are an image with no text layer, so they cannot be cited. The DH
+  lengths agree with them. Open question for course staff.
 - The other DH lengths in the workbook (d1 = 169.77, a1 = 64.2, a2 = 305, d4 = 222.63, in mm)
   agree with the p359 drawing.
