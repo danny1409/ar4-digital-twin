@@ -154,3 +154,51 @@ def test_a_csv_range_has_no_sheet_name(tmp_path):
     assert "B2: 60" in prompt and "B3: 60" in prompt and "999" not in prompt and "A2" not in prompt
     with pytest.raises(ValueError, match="no sheet 'Nope'"):
         list(pages.sheet_chunks_in(csv, {"Nope": [(1, 1, 1, 1)]}))
+
+
+def _effort_kdb(root):
+    """Made-up numbers in the shape of the datasheets: this tests the arithmetic, it is not the AR4's data."""
+    def page(rel, kind, quantities):
+        ingest._write(root / rel, {"type": kind, "title": rel, "sources": [{"id": "s", "resource": "/d.xlsx", "cell": "B1", "value": "1"}],
+                                   "quantities": {k: {"value": v, "unit": u, "source": "s"} for k, (v, u) in quantities.items()}}, "# x\n")
+    page("joints/j3.md", "Joint", {"total_reduction": (50, "1")})
+    page("motors/j3.md", "Motor", {"holding_torque": (39, "N cm")})
+    page("gearboxes/j3.md", "Gearbox", {"ratio": (50, "1"), "efficiency": (0.94, "1"), "max_torque": (10, "N m")})
+    page("joints/j1.md", "Joint", {"total_reduction": (40, "1")})          # a 4x belt after a 10:1 gearbox
+    page("motors/j1.md", "Motor", {"holding_torque": (0.39, "N m")})
+    page("gearboxes/j1.md", "Gearbox", {"ratio": (10, "1"), "efficiency": (0.85, "1"), "max_torque": (3.5, "N m")})
+
+
+def test_effort_limit_is_the_lower_of_the_motor_and_the_gearbox(tmp_path):
+    from twinagent import effort
+
+    root = tmp_path / "kdb"
+    _effort_kdb(root)
+    assert effort.derive_effort_limits(root, {2: "skip", 4: "skip", 6: "skip"}) == ["joints/j1.md", "joints/j3.md"]
+    j3 = ingest._read(root / "joints/j3.md")[0]["quantities"]["effort_limit"]
+    assert j3["value"] == 10 and j3["unit"] == "N m"                       # 0.39*50*0.94 = 18.3 > the gearbox's 10
+    assert j3["formula"] == "/gearboxes/j3.md#max_torque * /joints/j3.md#total_reduction / /gearboxes/j3.md#ratio"
+    j1 = ingest._read(root / "joints/j1.md")[0]["quantities"]["effort_limit"]
+    assert j1["value"] == pytest.approx(0.39 * 40 * 0.85)                   # 13.26 N m: here the motor is below the gearbox cap, 3.5*40/10 = 14
+    assert j1["formula"] == "/motors/j1.md#holding_torque * /joints/j1.md#total_reduction * /gearboxes/j1.md#efficiency"
+    errors = [f for f in validate(root).findings if f.rule == "ar4.formula"]
+    assert not errors, errors                                               # the checker recomputes both formulas
+    effort.derive_effort_limits(root, {1: "motor", 2: "skip", 3: "motor", 4: "skip", 6: "skip"})
+    assert ingest._read(root / "joints/j3.md")[0]["quantities"]["effort_limit"]["value"] == pytest.approx(0.39 * 50 * 0.94)
+    assert "N cm" not in ingest._read(root / "joints/j3.md")[0]["quantities"]["effort_limit"]["formula"]  # factor written as 0.01
+    assert "* 0.01" in ingest._read(root / "joints/j3.md")[0]["quantities"]["effort_limit"]["formula"]
+    assert not [f for f in validate(root).findings if f.rule == "ar4.formula"]
+
+
+def test_effort_limits_name_everything_missing_and_change_nothing(tmp_path):
+    from twinagent import effort
+
+    root = tmp_path / "kdb"
+    _effort_kdb(root)
+    before = (root / "joints/j3.md").read_text()
+    with pytest.raises(ValueError) as e:
+        effort.derive_effort_limits(root)                                  # J2, J4 and J6 have no pages at all
+    assert "joints/j2.md has no total_reduction" in str(e.value) and "motors/j4.md has no holding_torque" in str(e.value)
+    assert (root / "joints/j3.md").read_text() == before
+    with pytest.raises(ValueError, match="unknown rule"):
+        effort.derive_effort_limits(root, {3: "fastest"})

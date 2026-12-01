@@ -10,7 +10,7 @@ from pathlib import Path
 from kdb_tools import config, guard
 from pydantic_ai.exceptions import UsageLimitExceeded
 
-from . import cad, dh, freecad, ingest, limits, links, pages
+from . import cad, dh, effort, freecad, ingest, limits, links, pages
 from .settings import settings
 
 DEFAULT_FREECAD = ["docker/run.sh", "twin-blwfish"]
@@ -41,6 +41,9 @@ def main(argv: list[str] | None = None) -> int:
     lm.add_argument("--sheet", required=True)
     lm.add_argument("first")
     lm.add_argument("last")
+    ef = sub.add_parser("effort-limits", help="derive each joint's effort_limit from its motor and gearbox pages")
+    ef.add_argument("--rule", action="append", default=[], metavar="JN=RULE",
+                    help="such as J3=gearbox; rules are auto, motor, gearbox, skip")
     args = p.parse_args(argv)
     try:
         if args.cmd == "links":  # structure only: needs no model
@@ -49,6 +52,16 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.cmd == "limits":  # parsed from the cells' own text: needs no model
             for rel in limits.write_ranges(args.kdb, args.document, args.sheet, args.first, args.last):
+                print(rel)
+            return 0
+        if args.cmd == "effort-limits":  # a formula over cited values: needs no model
+            rules = {}
+            for r in args.rule:
+                joint, eq, rule = r.partition("=")
+                if not eq:
+                    raise ValueError(f"'{r}' is not a rule such as J3=gearbox")
+                rules[int(joint.strip().upper().lstrip("J"))] = rule.strip()
+            for rel in effort.derive_effort_limits(args.kdb, rules):
                 print(rel)
             return 0
         if args.cmd == "dh-offsets":  # a formula over cited values: needs no model
