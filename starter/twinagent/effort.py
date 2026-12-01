@@ -23,7 +23,7 @@ from twin_tools import units as U
 from .ingest import ACTOR, _append_log, _body, _number, _read, _write
 
 JOINTS = 6
-RULES = ("auto", "motor", "gearbox", "skip")
+RULES = ("auto", "motor", "motor_direct", "gearbox", "skip")  # motor_direct: no efficiency factor, an upper bound
 DEFAULT_RULES = {n: "auto" for n in range(1, JOINTS + 1)} | {5: "skip"}  # J5 is a lead screw: its own calculation
 
 
@@ -64,13 +64,16 @@ def derive_effort_limits(root: Path, rules: dict[int, str] | None = None) -> lis
         gear, _ = _read(root / f"gearboxes/j{n}.md")
         jm, gm, mm = f"joints/j{n}.md", f"gearboxes/j{n}.md", f"motors/j{n}.md"
         red = _q(joint, "total_reduction", "ratio", jm, problems)
-        hold = _q(motor, "holding_torque", "torque", mm, problems) if rules[n] in ("auto", "motor") else None
+        hold = _q(motor, "holding_torque", "torque", mm, problems) if rules[n] in ("auto", "motor", "motor_direct") else None
         eff = _q(gear, "efficiency", "ratio", gm, problems) if rules[n] in ("auto", "motor") else None
         ratio = _q(gear, "ratio", "ratio", gm, problems) if rules[n] in ("auto", "gearbox") else None
         cap = _q(gear, "max_torque", "torque", gm, problems) if rules[n] in ("auto", "gearbox") else None
         if problems and any(p.startswith((jm, gm, mm)) for p in problems):
             continue
         options = {}
+        if rules[n] == "motor_direct" and hold and red:  # no gearbox efficiency: holding torque x total reduction
+            value = hold[0] * U.UNITS[hold[1]][1] * red[0]
+            options["motor_direct"] = (value, f"/{mm}#holding_torque{_factor(hold[1])} * /{jm}#total_reduction")
         if hold and eff and red:
             value = hold[0] * U.UNITS[hold[1]][1] * red[0] * eff[0]
             options["motor"] = (value, f"/{mm}#holding_torque{_factor(hold[1])} * /{jm}#total_reduction * /{gm}#efficiency")

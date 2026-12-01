@@ -27,3 +27,19 @@
 - joints/j3.md#effort_limit: gearbox rule (motor 18.33 N m, gearbox 10 N m), gearbox binds
 - joints/j4.md#effort_limit: motor rule (motor 5.896 N m, gearbox 11.2 N m), motor binds
 - joints/j6.md#effort_limit: motor rule (motor 2.35 N m, gearbox 8.5 N m), motor binds
+- ingested /documents/j5-17E19S1684MB4-200RS-AR4-upright.pdf: 2 quantities into 1 pages (motors/j5.md)
+- derived effort_limit on 6 joint pages
+- joints/j1.md#effort_limit: motor rule (motor 14.98 N m, gearbox 20 N m), motor binds
+- joints/j2.md#effort_limit: gearbox rule (motor 47.94 N m, gearbox 25 N m), gearbox binds
+- joints/j3.md#effort_limit: gearbox rule (motor 18.33 N m, gearbox 10 N m), gearbox binds
+- joints/j4.md#effort_limit: motor rule (motor 5.896 N m, gearbox 11.2 N m), motor binds
+- joints/j5.md#effort_limit: motor_direct rule (motor_direct 4.328 N m)
+- joints/j6.md#effort_limit: motor rule (motor 2.35 N m, gearbox 8.5 N m), motor binds
+- ingested /documents/j5-17E19S1684MB4-200RS-AR4-upright.pdf: 1 quantities into 1 pages (motors/j5.md)
+- derived effort_limit on 6 joint pages
+- joints/j1.md#effort_limit: motor rule (motor 14.98 N m, gearbox 20 N m), motor binds
+- joints/j2.md#effort_limit: gearbox rule (motor 47.94 N m, gearbox 25 N m), gearbox binds
+- joints/j3.md#effort_limit: gearbox rule (motor 18.33 N m, gearbox 10 N m), gearbox binds
+- joints/j4.md#effort_limit: motor rule (motor 5.896 N m, gearbox 11.2 N m), motor binds
+- joints/j5.md#effort_limit: motor_direct rule (motor_direct 4.328 N m)
+- joints/j6.md#effort_limit: motor rule (motor 2.35 N m, gearbox 8.5 N m), motor binds

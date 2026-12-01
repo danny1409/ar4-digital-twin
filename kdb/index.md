@@ -25,6 +25,7 @@
 - [J2 motor](/motors/j2.md)
 - [J3 motor](/motors/j3.md)
 - [J4 motor](/motors/j4.md)
+- [J5 motor](/motors/j5.md)
 - [J6 motor](/motors/j6.md)
 
 ## gearboxes

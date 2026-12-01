@@ -47,6 +47,14 @@ def test_a_repeated_number_is_cited_on_the_row_of_its_label(tmp_path):
     assert "occurs 2 times" in (kdb / "log.md").read_text() and ground(kdb).errors == 0
 
 
+def test_a_row_label_is_not_a_citation_for_its_number(tmp_path):
+    kdb = tmp_path / "kdb"
+    pdf = table_pdf(tmp_path / "sheet.pdf")
+    ingest.write_pages(kdb, pdf, ingest.Found(from_text=[text("max_torque", 5, "MAX TORQUE")]))
+    assert "holds no digit" in (kdb / "log.md").read_text()
+    assert not (kdb / "gearboxes/j1.md").exists()
+
+
 def test_a_rotated_pdf_is_read_as_its_upright_copy(tmp_path):
     kdb = tmp_path / "kdb"
     rotated = table_pdf(tmp_path / "sheet.pdf", rotate=270)
@@ -57,6 +65,25 @@ def test_a_rotated_pdf_is_read_as_its_upright_copy(tmp_path):
     assert ingest.upright(tmp_path / "x.xlsx") == tmp_path / "x.xlsx"
     ingest.write_pages(kdb, flat, ingest.Found(from_text=[text("ratio", 16, "16")]))
     assert ground(kdb).errors == 0                        # the highlight lands on its quote
+
+
+def test_motor_direct_leaves_out_the_efficiency(tmp_path):
+    from twin_tools.units import UNITS  # noqa: F401
+    from kdb_tools.validate import validate
+
+    from twinagent import effort
+
+    kdb = tmp_path / "kdb"
+    src = [{"id": "s", "resource": "/d.xlsx", "cell": "B1", "value": "1"}]
+    ingest._write(kdb / "joints/j5.md", {"type": "Joint", "title": "J5", "sources": src, "quantities": {
+        "total_reduction": {"value": 10, "unit": "1", "source": "s"}}}, "# J5\n")
+    ingest._write(kdb / "motors/j5.md", {"type": "Motor", "title": "m", "sources": src, "quantities": {
+        "holding_torque": {"value": 0.44, "unit": "N m", "source": "s"}}}, "# m\n")
+    skip = {n: "skip" for n in (1, 2, 3, 4, 6)}
+    assert effort.derive_effort_limits(kdb, skip | {5: "motor_direct"}) == ["joints/j5.md"]   # no gearbox page needed
+    q = ingest._read(kdb / "joints/j5.md")[0]["quantities"]["effort_limit"]
+    assert q["value"] == 4.4 and q["formula"] == "/motors/j5.md#holding_torque * /joints/j5.md#total_reduction"
+    assert not [f for f in validate(kdb).findings if f.rule == "ar4.formula"]
 
 
 def test_a_gearbox_page_keeps_to_its_quantities_and_to_its_first_citation(tmp_path):

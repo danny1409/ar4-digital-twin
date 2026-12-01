@@ -225,6 +225,8 @@ def _quote_source(resource: str, document: Path, item: FromText, pdf) -> dict | 
     """A sentence source with the quote's bbox on its page, or the reason there is none."""
     if not 1 <= item.page <= len(pdf.pages):
         return f"the document has no page {item.page}"
+    if not any(ch.isdigit() for ch in item.quote):  # a row label states no number
+        return f"quote {item.quote!r} holds no digit, so it cannot support the number; quote the value cell"
     page = pdf.pages[item.page - 1]
     spans = find_quote(page, item.quote)
     if not spans:
