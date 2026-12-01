@@ -7,7 +7,7 @@ grippers/gripper.md holds, each cited:
 and this writes, as formulas the checker recomputes:
   pinion_pitch_radius = tip * N / (N + 2)             the pinion is the lever of the rack and pinion
   jaw_stroke          = jaw_travel                    STAND-IN: each jaw's open limit is the driver's per-jaw travel
-  jaw_force           = stall torque / pitch radius
+  jaw_force           = stall torque / (2 * pitch radius)    the pinion drives two racks, one per jaw
   jaw_speed           = (60 deg / time per 60 deg) * pitch radius
 and sets the gripper's material. No number is invented here. See NOTES.md for what each one assumes.
 """
@@ -57,8 +57,9 @@ def derive_gripper(root: Path, material: str = "/materials/petg.md") -> list[str
                                 "formula": f"{REF}pinion_tip_radius * {REF}pinion_teeth / ({REF}pinion_teeth + 2)"}
     q["jaw_stroke"] = {"value": _number(round(q["jaw_travel"]["value"] * U.UNITS[q["jaw_travel"]["unit"]][1] / mm, 9)),
                        "unit": "mm", "formula": f"{REF}jaw_travel * {U.UNITS[q['jaw_travel']['unit']][1]!r} / {mm!r}"}
-    q["jaw_force"] = {"value": _number(round(si("servo_stall_torque") / (pitch * mm), 9)), "unit": "N",
-                      "formula": f"{REF}servo_stall_torque * {torque_factor!r} / ({REF}pinion_pitch_radius * {mm!r})"}
+    # the pinion drives two racks, one per jaw, so each jaw gets half the tangential force: T / (2 r)
+    q["jaw_force"] = {"value": _number(round(si("servo_stall_torque") / (2 * pitch * mm), 9)), "unit": "N",
+                      "formula": f"{REF}servo_stall_torque * {torque_factor!r} / (2 * {REF}pinion_pitch_radius * {mm!r})"}
     q["jaw_speed"] = {"value": _number(round(angle / si("servo_time_per_60deg") * pitch, 9)), "unit": "mm/s",
                       "formula": f"{angle!r} / {REF}servo_time_per_60deg * {REF}pinion_pitch_radius"}
     fm["quantities"] = q

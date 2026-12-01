@@ -59,3 +59,4 @@
 - derived the gripper: pitch radius 9.487 mm, jaw_stroke 28 mm (stand-in), jaw_force 253.3 N, jaw_speed 62.09 mm/s
 - ingested /documents/gripper-measurements.csv: 11 quantities into 1 pages (grippers/gripper.md)
 - derived the gripper: pitch radius 9.487 mm, jaw_stroke 14 mm per jaw (stand-in), jaw_force253.3 N, jaw_speed 62.09 mm/s
+- derived the gripper: pitch radius 9.487 mm, jaw_stroke 14 mm per jaw (stand-in), jaw_force126.6 N, jaw_speed 62.09 mm/s

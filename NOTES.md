@@ -72,11 +72,11 @@ original file sits beside it in `kdb/documents/`. Open questions for course staf
   pose?*
 - **Jaw force and speed** come from the DS3225 datasheet (the manual's p281 names the servo; p283
   gives a 5 V supply, so the 5 V column is used): 24.5 kg-cm stall torque and 0.16 s per 60 degrees.
-  With the pinion pitch radius as the lever (as chosen): `jaw_force = torque / r = 253 N` and
-  `jaw_speed = (60 deg / 0.16 s) * r = 62.1 mm/s`, both written as formulas. Assumptions: the servo
-  turns the pinion 1:1 (the 5.8 mm against 14 mm above says the real linkage may differ), and the
-  force is the whole `T / r`. A pinion between two racks gives each rack `T / (2 r)`, so `jaw_force`
-  may be up to twice the real per-jaw force. It is a stall figure.
+  With the pinion pitch radius as the lever (as chosen): `jaw_force = torque / (2 r) = 126.6 N` and
+  `jaw_speed = (60 deg / 0.16 s) * r = 62.1 mm/s`, both written as formulas. The 2 is the
+  mechanism: the pinion drives two racks, one per jaw, so each gets half of `T / r`. Assumption: the
+  servo turns the pinion 1:1 (the 5.8 mm against 14 mm above says the real linkage may differ). The
+  force is a stall figure.
 - **Gripper material is PETG**, density 1.27 g/cm3 from the M.G. Chemicals PETG filament datasheet
   (ASTM D 1505; `petg-mg-chemicals.pdf`, p2). The manual (p283-284) says the gripper parts are
   "PETG 50% infill"; the infill is not modeled, so the parts are treated as solid and the mass is

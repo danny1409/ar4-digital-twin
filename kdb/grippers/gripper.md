@@ -17,7 +17,7 @@ quantities:
   servo_stall_torque: {value: 24.5, unit: kg cm, source: ds3225-datasheet-p2-5855a1}
   pinion_pitch_radius: {value: 9.4869, unit: mm, formula: /grippers/gripper.md#pinion_tip_radius * /grippers/gripper.md#pinion_teeth / (/grippers/gripper.md#pinion_teeth + 2)}
   jaw_stroke: {value: 14, unit: mm, formula: /grippers/gripper.md#jaw_travel * 1.0 / 0.001}
-  jaw_force: {value: 253.257570966, unit: N, formula: /grippers/gripper.md#servo_stall_torque * 0.0980665 / (/grippers/gripper.md#pinion_pitch_radius * 0.001)}
+  jaw_force: {value: 126.628785483, unit: N, formula: /grippers/gripper.md#servo_stall_torque * 0.0980665 / (2 * /grippers/gripper.md#pinion_pitch_radius * 0.001)}
   jaw_speed: {value: 62.091615303, unit: mm/s, formula: 1.0471975511965976 / /grippers/gripper.md#servo_time_per_60deg * /grippers/gripper.md#pinion_pitch_radius}
   base_size_x: {value: 60, unit: mm, source: gripper-measurements-b10}
   base_size_y: {value: 37.8, unit: mm, source: gripper-measurements-b11}
@@ -47,7 +47,7 @@ sources:
 - {id: gripper-measurements-b10, resource: /documents/gripper-measurements.csv, cell: B10, value: '60.0'}
 - {id: gripper-measurements-b11, resource: /documents/gripper-measurements.csv, cell: B11, value: '37.8'}
 - {id: gripper-measurements-b12, resource: /documents/gripper-measurements.csv, cell: B12, value: '26.4'}
-generated: {by: twinagent ingest, at: '2026-12-01T13:52:59+00:00'}
+generated: {by: twinagent ingest, at: '2026-12-01T13:58:35+00:00'}
 material: /materials/petg.md
 ---
 
@@ -68,7 +68,7 @@ material: /materials/petg.md
 - servo_stall_torque: 24.5 kg cm[^ds3225-datasheet-p2-5855a1]
 - pinion_pitch_radius: 9.4869 mm = `/grippers/gripper.md#pinion_tip_radius * /grippers/gripper.md#pinion_teeth / (/grippers/gripper.md#pinion_teeth + 2)`
 - jaw_stroke: 14 mm = `/grippers/gripper.md#jaw_travel * 1.0 / 0.001`
-- jaw_force: 253.257570966 N = `/grippers/gripper.md#servo_stall_torque * 0.0980665 / (/grippers/gripper.md#pinion_pitch_radius * 0.001)`
+- jaw_force: 126.628785483 N = `/grippers/gripper.md#servo_stall_torque * 0.0980665 / (2 * /grippers/gripper.md#pinion_pitch_radius * 0.001)`
 - jaw_speed: 62.091615303 mm/s = `1.0471975511965976 / /grippers/gripper.md#servo_time_per_60deg * /grippers/gripper.md#pinion_pitch_radius`
 - base_size_x: 60 mm[^gripper-measurements-b10]
 - base_size_y: 37.8 mm[^gripper-measurements-b11]
