@@ -145,12 +145,21 @@ def test_the_cad_agent_reads_quantities_from_the_kdb(repo):
         tool(ctx, "links/link-9.md")
 
 
-def test_commands_still_to_write_say_so(tmp_path, gears, capsys, monkeypatch):
+def test_ingest_writes_a_page_that_passes_both_checks(tmp_path, gears, monkeypatch):
+    from kdb_tools.ground import ground
+    from kdb_tools.validate import validate
+
     (tmp_path / "kdb.toml").write_text('base_url = "http://localhost:1/v1"\nmodel = "m"\n')
+    found = ingest.Found(from_cells=[ingest.FromCell(**ratio())])
     monkeypatch.setattr(ingest, "extraction_agent", lambda *a, **k: type("A", (), {
-        "run_sync": lambda self, prompt, deps: type("R", (), {"output": ingest.Found()})()})())
-    assert cli.main(["--config", str(tmp_path / "kdb.toml"), "--kdb", str(tmp_path / "kdb"), "ingest", str(gears)]) == 2
-    assert "not written yet" in capsys.readouterr().err
+        "run_sync": lambda self, prompt, deps: type("R", (), {"output": found})()})())
+    kdb = tmp_path / "kdb"
+    assert cli.main(["--config", str(tmp_path / "kdb.toml"), "--kdb", str(kdb), "ingest", str(gears)]) == 0
+    assert (kdb / "documents" / gears.name).is_file()  # copied in, so the source resolves inside the bundle
+    page = (kdb / "gearboxes" / "j1.md").read_text()
+    assert "ratio: {value: 40, unit: '1'" in page and "cell: B2" in page
+    assert "](/gearboxes/j1.md)" in (kdb / "index.md").read_text()
+    assert validate(kdb).errors == 0 and ground(kdb).errors == 0
 
 
 def test_the_cad_agent_carries_the_workflow_and_the_servers_advice():

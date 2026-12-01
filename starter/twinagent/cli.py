@@ -10,6 +10,7 @@ from pathlib import Path
 from kdb_tools import config, guard
 
 from . import cad, freecad, ingest
+from .settings import settings
 
 DEFAULT_FREECAD = ["docker/run.sh", "twin-blwfish"]
 
@@ -37,7 +38,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{len(found.from_text)} quantities from text, {len(found.from_cells)} from cells")
         else:
             tools = freecad.toolset(freecad_command(args.config), cwd=str(args.repo))
-            agent = cad.make_agent(config.model_from(cfg), tools, config.settings_from(cfg))
+            agent = cad.make_agent(config.model_from(cfg), tools, settings(cfg))
             part = cad.build_part(agent, args.repo.resolve(), args.kdb.resolve(), args.link)
             print(part.model_dump_json(indent=1))
     except NotImplementedError as e:

@@ -1,0 +1,4 @@
+# Log
+
+## 2026-12-01
+- ingested /documents/AR4-MK4-motor-step-calculations.xlsx: 18 quantities into 11 pages (gearboxes/j1.md, gearboxes/j2.md, gearboxes/j3.md, gearboxes/j4.md, gearboxes/j6.md, joints/j1.md, joints/j2.md, joints/j3.md, joints/j4.md, joints/j5.md, joints/j6.md)

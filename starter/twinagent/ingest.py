@@ -11,12 +11,25 @@ such as a joint's velocity limit, and writing the kDB pages, index, log and high
 
 from __future__ import annotations
 
+import datetime as dt
+import hashlib
+import re
+import shutil
+import sys
 from pathlib import Path
 from typing import Literal
 
+import yaml
+from kdb_tools import bundle as B
 from kdb_tools import guard
+from kdb_tools.annotate import highlight
+from kdb_tools.ground import ground
+from kdb_tools.locate import find_quote
+from kdb_tools.validate import validate
 from kdb_tools.agent import CellValue, Chunk, Quote, extraction_agent, pdf_chunks, sheet_chunks
-from kdb_tools.config import Config, model_from, settings_from
+from kdb_tools.config import Config, model_from
+
+from .settings import settings
 from kdb_tools.sheet import SUFFIXES as SHEETS
 from pydantic import BaseModel, Field
 from pydantic_ai import Agent
@@ -27,7 +40,7 @@ Unit = Literal[tuple(UNITS)]
 
 class Stated(BaseModel):
     entity: str = Field(description="the part the number belongs to, named as the document names it, such as J2")
-    page_type: Literal["Joint", "Link", "Motor", "Gearbox", "Material"]
+    page_type: Literal["Joint", "Link", "Motor", "Gearbox", "Material", "Gripper"]
     name: str = Field(description="the quantity in snake_case, such as upper_limit, rated_torque, ratio or density")
     number: float = Field(description="the number the document states")
     unit: Unit = Field(description="its unit, written exactly as in the list")
@@ -50,7 +63,17 @@ INSTRUCTIONS = (
     "You read part of a document about the Annin Robotics AR4 robot arm and return every number that a simulation "
     "of the arm needs: joint limits, speeds, torques, gear ratios, masses, dimensions and material densities. "
     "Cite each number: from a PDF, one sentence copied word for word and its page; from a spreadsheet, the cell "
-    "that holds it and the value exactly as the cell shows it."
+    "that holds it and the value exactly as the cell shows it.\n"
+    "Naming rules:\n"
+    "- The arm has six joints, J1 to J6. Skip J7 and anything about the linear track.\n"
+    "- A Gearbox page holds one quantity, ratio: the reduction of the gearbox mounted on the motor, such as "
+    "'motor gear box ratio'. Never put a pulley ratio or a total reduction on a Gearbox page.\n"
+    "- A joint's pulley ratio and total reduction go on its Joint page, named pulley_ratio and total_reduction.\n"
+    "- A joint driven by belts with no gearbox gets no Gearbox value.\n"
+    "- Use page_type Gripper only for the servo gripper. Never file a joint or axis as the gripper.\n"
+    "- Skip steps per revolution, steps per degree and steps per mm.\n"
+    "- Skip per-degree and per-revolution conversion factors.\n"
+    "- Joint limits are lower_limit and upper_limit; DH values are dh_theta_offset, dh_alpha, dh_d and dh_a."
 )  # yours to improve
 
 
@@ -66,7 +89,7 @@ def chunks(document: Path, pages_per_chunk: int = 3):
 
 
 def ingest(root: Path, document: Path, cfg: Config) -> Found:
-    agent = make_agent(model_from(cfg), root, settings_from(cfg))
+    agent = make_agent(model_from(cfg), root, settings(cfg))
     found = Found()
     for chunk, prompt in chunks(document):
         guard.check(prompt, cfg.context)
@@ -77,9 +100,199 @@ def ingest(root: Path, document: Path, cfg: Config) -> Found:
     return found
 
 
-def write_pages(root: Path, document: Path, found: Found) -> None:
-    # When you write this, check the pages you wrote with kdb_tools.validate.validate(root, pages=...) and
-    # kdb_tools.ground.ground(root, pages=...): the ar4 profile's rules run with the core rules.
-    raise NotImplementedError("writing kDB pages is yours: one page per part with its quantities, each citing a "
-                              "source on that page (a quote with its bbox from kdb_tools.locate.find_quote, or a "
-                              "spreadsheet cell), highlights, index.md and log.md")
+FOLDERS = {"Joint": "joints", "Link": "links", "Motor": "motors", "Gearbox": "gearboxes",
+           "Material": "materials", "Gripper": "grippers"}
+INDEX_ORDER = ["joints", "links", "motors", "gearboxes", "materials", "grippers"]
+ACTOR = "twinagent ingest"
+
+
+def _slug(text: str) -> str:
+    """A file or id fragment: lower case, letters, digits and dashes."""
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-") or "x"
+
+
+def _page_rel(item: Stated) -> str:
+    """kDB path of the page a quantity belongs on, such as gearboxes/j1.md for the J1 gearbox."""
+    return f"{FOLDERS[item.page_type]}/{_slug(item.entity)}.md"
+
+
+def _in_bundle(root: Path, document: Path) -> Path:
+    """The document inside the kDB: as it is, or copied into documents/ when it lies outside."""
+    if document.resolve().is_relative_to(root.resolve()):
+        return document
+    copy = root / "documents" / document.name
+    copy.parent.mkdir(parents=True, exist_ok=True)
+    if not copy.exists():
+        shutil.copy2(document, copy)
+    return copy
+
+
+def _resource(root: Path, document: Path) -> str:
+    """The document's path from the bundle root, with a leading /, as a source's resource."""
+    return "/" + document.resolve().relative_to(root.resolve()).as_posix()
+
+
+def _read(path: Path) -> tuple[dict, str]:
+    """An existing page's frontmatter and body, or empty ones."""
+    if not path.is_file():
+        return {}, ""
+    fm, body = B.split_frontmatter(path.read_text(encoding="utf-8"))
+    return fm or {}, body
+
+
+def _number(x: float) -> int | float:
+    return int(x) if float(x).is_integer() else float(x)
+
+
+def _cell_source(resource: str, document: Path, item: FromCell) -> dict:
+    sid = _slug(f"{document.stem}-{item.sheet or ''}-{item.cell}")
+    src = {"id": sid, "resource": resource}
+    if item.sheet:
+        src["sheet"] = item.sheet
+    src.update(cell=item.cell.upper(), value=str(item.value))
+    return src
+
+
+def _quote_source(resource: str, document: Path, item: FromText, pdf) -> dict | None:
+    """A sentence source with the quote's bbox on its page, or None if the quote is not there."""
+    if not 1 <= item.page <= len(pdf.pages):
+        return None
+    spans = find_quote(pdf.pages[item.page - 1], item.quote)
+    if not spans:
+        return None
+    digest = hashlib.sha1(item.quote.encode()).hexdigest()[:6]
+    return {"id": _slug(f"{document.stem}-p{item.page}-{digest}"), "resource": resource, "page": item.page,
+            "quote": item.quote, "bbox": [round(v, 2) for v in spans[0]]}
+
+
+def _footnote(src: dict) -> str:
+    if "cell" in src:
+        where = f"sheet {src['sheet']}, cell {src['cell']}" if src.get("sheet") else f"cell {src['cell']}"
+        return f"[^{src['id']}]: {src['resource']}, {where}: {src['value']}"
+    return f"[^{src['id']}]: {src['resource']}, page {src['page']}: \"{src['quote']}\""
+
+
+def _body(fm: dict) -> str:
+    """A body that cites every source once: one list line per quantity, then the footnotes."""
+    sources = {s["id"]: s for s in fm.get("sources", []) if isinstance(s, dict) and "id" in s}
+    lines = [f"# {fm.get('title', '')}", ""]
+    cited: list[str] = []
+    for name, q in (fm.get("quantities") or {}).items():
+        if "source" in q:
+            mark = f"[^{q['source']}]"
+            cited.append(q["source"])
+        else:
+            mark = f" = `{q.get('formula', '')}`"
+        lines.append(f"- {name}: {q.get('value')} {q.get('unit')}{mark}")
+    for sid in sources:  # sources no quantity uses still get cited, so none is left unused
+        if sid not in cited:
+            lines.append(f"- also stated in[^{sid}]")
+            cited.append(sid)
+    lines.append("")
+    lines += [_footnote(sources[sid]) for sid in dict.fromkeys(cited) if sid in sources]
+    return "\n".join(lines) + "\n"
+
+
+def _write(path: Path, fm: dict, body: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = yaml.safe_dump(fm, sort_keys=False, allow_unicode=True, default_flow_style=None, width=1000)
+    path.write_text(f"---\n{text}---\n\n{body}", encoding="utf-8")
+
+
+def _write_index(root: Path) -> None:
+    """index.md at the bundle root, linking every concept page by folder."""
+    b = B.load(root)
+    by_folder: dict[str, list[B.Page]] = {}
+    for page in b.concepts:
+        by_folder.setdefault(page.rel.split("/")[0] if "/" in page.rel else "", []).append(page)
+    folders = [f for f in INDEX_ORDER if f in by_folder] + sorted(f for f in by_folder if f not in INDEX_ORDER)
+    lines = ["# AR4 kDB", ""]
+    for folder in folders:
+        lines += [f"## {folder or 'pages'}", ""]
+        for page in sorted(by_folder[folder], key=lambda p: p.rel):
+            title = (page.frontmatter or {}).get("title") or page.rel
+            lines.append(f"- [{title}](/{page.rel})")
+        lines.append("")
+    (root / "index.md").write_text("\n".join(lines), encoding="utf-8")
+
+
+def _append_log(root: Path, entries: list[str]) -> None:
+    """Add entries to log.md under today's date heading."""
+    log = root / "log.md"
+    text = log.read_text(encoding="utf-8") if log.is_file() else "# Log\n"
+    today = f"## {dt.date.today().isoformat()}"
+    headings = re.findall(r"^## .+$", text, re.MULTILINE)
+    if not headings or headings[-1].strip() != today:
+        text = text.rstrip("\n") + f"\n\n{today}\n"
+    text = text.rstrip("\n") + "\n" + "\n".join(f"- {e}" for e in entries) + "\n"
+    log.write_text(text, encoding="utf-8")
+
+
+def write_pages(root: Path, document: Path, found: Found) -> list[str]:
+    """Write found into the kDB: one page per part, merged with what the page already holds.
+
+    Each quantity cites a source on its page. A quote gets its bbox from the PDF and a highlight in
+    annotated/<document name>. index.md and log.md are rewritten. Returns the pages written, after
+    printing the okf-validate and okf-ground findings on them."""
+    root = Path(root)
+    document = _in_bundle(root, Path(document))
+    resource = _resource(root, document)
+    now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
+    pages: dict[str, tuple[dict, str]] = {}
+    log: list[str] = []
+    marks: list[tuple] = []
+
+    def page_for(item: Stated) -> dict:
+        rel = _page_rel(item)
+        if rel not in pages:
+            pages[rel] = _read(root / rel)
+        fm = pages[rel][0]
+        fm.setdefault("type", item.page_type)
+        fm.setdefault("title", item.entity if item.page_type == "Joint" else f"{item.entity} {item.page_type.lower()}")
+        fm.setdefault("quantities", {})
+        fm.setdefault("sources", [])
+        return fm
+
+    def put(item: Stated, src: dict) -> None:
+        fm = page_for(item)
+        if src["id"] not in {s.get("id") for s in fm["sources"]}:
+            fm["sources"].append(src)
+        old = fm["quantities"].get(item.name)
+        new = {"value": _number(item.number), "unit": item.unit, "source": src["id"]}
+        if old and (old.get("value"), old.get("unit")) != (new["value"], new["unit"]):
+            log.append(f"{_page_rel(item)}#{item.name}: {old.get('value')} {old.get('unit')} replaced by "
+                       f"{new['value']} {new['unit']} from {src['id']}")
+        fm["quantities"][item.name] = new
+
+    for item in found.from_cells:
+        put(item, _cell_source(resource, document, item))
+
+    if found.from_text:
+        import pdfplumber
+
+        with pdfplumber.open(document) as pdf:
+            for item in found.from_text:
+                src = _quote_source(resource, document, item, pdf)
+                if src is None:
+                    log.append(f"skipped {item.entity} {item.name}: quote not found on page {item.page}")
+                    continue
+                put(item, src)
+                marks.append((src["page"], src["quote"], src["id"], src["bbox"]))
+    if marks:
+        hits = highlight(document, root / "annotated" / document.name, marks)
+        log += [f"no highlight drawn for {m[2]}" for m, ok in zip(marks, hits) if not ok]
+
+    for rel, (fm, _) in pages.items():
+        fm["generated"] = {"by": ACTOR, "at": now}
+        _write(root / rel, fm, _body(fm))
+    _write_index(root)
+    n = len(found.from_cells) + len(found.from_text)
+    _append_log(root, [f"ingested {resource}: {n} quantities into {len(pages)} pages "
+                       f"({', '.join(sorted(pages)) or 'none'})"] + log)
+
+    written = sorted(pages)
+    for report in (validate(root, pages=written), ground(root, pages=written)):
+        for f in report.findings:
+            where = f"{f.path} [{f.source_id}]" if f.source_id else f.path
+            print(f"{report.tool} {f.level.upper()} {f.rule} {where}: {f.message}", file=sys.stderr)
+    return written
