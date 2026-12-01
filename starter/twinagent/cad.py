@@ -18,6 +18,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 from pydantic_ai import Agent, ModelRetry, RunContext
+from pydantic_ai.usage import UsageLimits
 from twin_tools import kdb as K
 
 from . import solid
@@ -70,8 +71,44 @@ INSTRUCTIONS = (
     "read_page() and use no numbers but its quantities. Before you build, work out from the quantities the part's "
     "volume, its bounding box size and its number of through holes. Save the document and export an STL mesh under "
     "/work/.home/out/, the only place FreeCAD may write, and return their paths with what you expect. The mesh is "
-    "measured, and you are sent back if it does not match."
+    "measured, and you are sent back if it does not match.\n"
+    "The part must be parametric, or the checks reject it. (1) The document has a Spreadsheet whose Label is "
+    "exactly 'kDB'. Each quantity you use is one row: column A holds its reference, such as /links/link-2.md#length, "
+    "column B its value as a plain number with an alias named after the quantity (length, tube_od, tube_wall), "
+    "column C its unit. (2) Every sketch dimension and every Pad or Pocket length is bound to an alias by an "
+    "expression, such as kDB.length or kDB.tube_od - 2 * kDB.tube_wall; a number typed into a sketch or pad is a "
+    "second copy of the kDB value and is rejected. (3) The document's origin is the link's DH frame, and the "
+    "placement below says where the part sits in it."
 )  # yours to improve
+
+# A pattern that avoids the blwfish pitfalls above: build the sketch with execute_python, not add_circle.
+RECIPE = """\
+A tube, built in execute_python (adapt it; check the result with measurement_operations):
+    import FreeCAD as App, Part, Sketcher
+    doc = App.ActiveDocument
+    sheet = doc.addObject('Spreadsheet::Sheet', 'kDB'); sheet.Label = 'kDB'
+    for i, (ref, val, unit, alias) in enumerate([('/links/link-2.md#length', 305, 'mm', 'length'), ...], 1):
+        sheet.set(f'A{i}', ref); sheet.set(f'B{i}', str(val)); sheet.set(f'C{i}', unit); sheet.setAlias(f'B{i}', alias)
+    doc.recompute()
+    body = doc.addObject('PartDesign::Body', 'Body')
+    plane = [o for o in body.Origin.OriginFeatures if o.Role == 'YZ_Plane'][0]
+    sk = body.newObject('Sketcher::SketchObject', 'Sketch'); sk.AttachmentSupport = [(plane, '')]; sk.MapMode = 'FlatFace'
+    for k, (r, alias_expr, name) in enumerate([(12.7, 'kDB.tube_od', 'od'), (11.8, 'kDB.tube_od - 2 * kDB.tube_wall', 'id')]):
+        sk.addGeometry(Part.Circle(App.Vector(0, 0, 0), App.Vector(0, 0, 1), r))
+        sk.addConstraint(Sketcher.Constraint('Coincident', k, 3, -1, 1))
+        c = sk.addConstraint(Sketcher.Constraint('Diameter', k, 2 * r)); sk.renameConstraint(c, name)
+        sk.setExpression(f'Constraints.{name}', alias_expr)
+    pad = body.newObject('PartDesign::Pad', 'Pad'); pad.Profile = sk; pad.Length = 305; pad.Reversed = True
+    pad.setExpression('Length', 'kDB.length'); doc.recompute()
+The sketch plane is YZ, whose normal is +x, so Reversed = True extrudes from x = 0 to x = -length."""
+
+PLACEMENT = {
+    # link page: where the part sits in its own DH frame, from the DH rows (alpha2 = 0, a2 = 305, d2 = 0)
+    "links/link-2.md": ("Placement: link-2's frame origin is its joint-3 axis, and the joint-2 axis is length behind it along "
+                        "the frame's -x axis. So the tube's axis is the x axis, running from x = -length to x = 0, with its "
+                        "circular cross-section in the YZ plane centered on the axis. The tube is hollow: its bore is "
+                        "one through hole."),
+}
 
 
 def host_path(ws: Workspace, path: str) -> Path:
@@ -94,7 +131,7 @@ async def server_guidance(freecad) -> str:
 
 
 def make_agent(model, freecad, settings: dict | None = None) -> Agent[Workspace, Part]:
-    agent = Agent(model, deps_type=Workspace, output_type=Part, instructions=[INSTRUCTIONS, WORKFLOW], retries=RETRIES,
+    agent = Agent(model, deps_type=Workspace, output_type=Part, instructions=[INSTRUCTIONS, WORKFLOW, RECIPE], retries=RETRIES,
                   toolsets=[freecad], model_settings=settings or None)
     fetched: list[str] = []
 
@@ -153,4 +190,7 @@ def mismatches(m: solid.Measure, part: Part) -> list[str]:
 
 
 def build_part(agent: Agent[Workspace, Part], repo: Path, kdb: Path, link: str) -> Part:
-    return agent.run_sync(f"Model the link described on {link}.", deps=Workspace(repo, kdb)).output
+    if link not in PLACEMENT:
+        raise ValueError(f"no placement is written for {link} yet; add its DH-frame placement to cad.PLACEMENT")
+    task = f"Model the link described on {link}. {PLACEMENT[link]}"
+    return agent.run_sync(task, deps=Workspace(repo, kdb), usage_limits=UsageLimits(request_limit=60)).output
