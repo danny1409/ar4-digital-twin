@@ -125,6 +125,28 @@ formula over cited values with the 6 mm (the 5 mm gap plus 1 mm) written in the 
 running the pick-and-place environment; `twin-check` could not see it because its own scene has no
 table. The course builds this twin in its own environment, so the geometry itself had to change.
 
+## Pick-and-place environment: what the scripted controller showed
+
+`pickplace/` runs 1024 worlds at 20.5 ms per control step, and the twin's forward kinematics match
+the DH frames to 0.00 mm. A scripted IK controller (`pickplace/scripted.py`), through the same
+environment and predicates a learned skill would use, gave these results on 16 randomized episodes
+(the course's practice seed):
+
+| Jaw force | Pick: cube lifted | Jaw deeper than 2 mm during the lift | Pick then place: cube in the box, gripper empty |
+|---|---|---|---|
+| 126.6 N (the kDB value) | 16/16 | 11/16 worlds, worst 8.2 mm | **11/16** (one cube squeezed out 1 m away) |
+| 63 N | 16/16 | 3/16 | |
+| 31.6 N | 16/16 | 0/16 | **16/16** |
+
+The jaw penetration scales with the jaw force because the course's contacts are stiff. The kDB's
+`jaw_force` is the DS3225's stall torque over twice the pinion's pitch radius, and the driver's
+only current limit (`max_current_threshold_ = 2.0 A`, optional and off by default) is 95% of the
+datasheet's 2.1 A stall current, so no source in the allowed documents gives a lower value. The
+kDB value is kept. If the course's `holding` predicate uses the same 2 mm penetration bound as the
+pipeline guide, a policy cannot avoid the lapses, because the jaw command is only open or closed.
+*Question for staff: is a stall-torque grip force expected, and what penetration does the course's
+`holding` allow?*
+
 ## cad/ar4.FCStd
 
 `starter/twinagent/assemble.py` builds it in the container: each link is a rigid copy of its

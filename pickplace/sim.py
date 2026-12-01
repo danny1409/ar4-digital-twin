@@ -60,8 +60,10 @@ def _ramp_jaws(target: wp.array(dtype=float), jaw1: wp.array(dtype=int), jaw2: w
 
 
 class Sim:
-    def __init__(self, num_envs: int, device: str = "cuda:0", capture: bool = True, ground_z: float = TABLE_Z):
-        self.n, self.device = num_envs, device
+    def __init__(self, num_envs: int, device: str = "cuda:0", capture: bool = True, ground_z: float = TABLE_Z,
+                 jaw_force_scale: float = 1.0):
+        """jaw_force_scale scales the jaws' effort limit and gains: for experiments only; the twin's value is the kDB's."""
+        self.n, self.device, self._jaw_scale = num_envs, device, jaw_force_scale
         K = kdb
         kdb.use(REPO / "kdb")
         twin = _load_twin()
@@ -148,6 +150,9 @@ class Sim:
         mode, gain_p, gain_d = m.joint_target_mode.numpy(), m.joint_target_ke.numpy(), m.joint_target_kd.numpy()
         for j, label in enumerate(m.joint_label):
             d = qd_start[j]
+            if label.startswith("JAW") and self._jaw_scale != 1.0:
+                effort[d] *= self._jaw_scale
+                m.joint_effort_limit.assign(effort)
             if label.startswith("J") and label[1:].isdigit():
                 gain_p[d] = effort[d] / ARM_GAIN_RANGE
             elif label.startswith("JAW"):
