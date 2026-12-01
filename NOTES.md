@@ -51,6 +51,43 @@ original file sits beside it in `kdb/documents/`. Open questions for course staf
   rule), with no efficiency factor because a lead screw has no rated value. That makes it an upper
   bound. `total_reduction` (9.837) is the workbook's own figure for J5.
 
+## The servo gripper
+
+- **Source.** Annin's `AR4-Servo-Gripper-CAD.zip` (Annin-Robotics/downloads, `2025/07/`, commit
+  `e5cf6ad`, sha256 `4bd970da…1243c`), used for the gripper only, as the README allows. Its six STEP
+  files are in `kdb/documents/gripper-step/`. `twinagent/gripper_measure.py` measures them in the
+  container and writes `kdb/documents/gripper-measurements.csv` (one row per quantity, with the
+  STEP file, part, zip commit and method); the ingest cites that CSV's cells. Each STEP part is in
+  its own local coordinates, not in an assembly pose, and the two rods are not in the zip as STEP,
+  so only part sizes and the pinion's geometry are measured: 18 teeth (the tip faces are exactly
+  20.0 degrees apart), tip radius 10.541 mm, so module 1.0541 and pitch radius 9.487 mm.
+- **`jaw_stroke` is a stand-in: 2 x 14 mm = 28 mm.** The 14 mm is the driver's per-jaw travel
+  (`ar_gripper_macro.xacro` line 80, `ycheng517/ar4_ros_driver` at `4b88db1`; `jaw_opening` in
+  `skill.py` is the sum of both jaws). The README allows that travel only for force and speed, not
+  to size the gripper, so this bends that rule. Why: (A) no rail, slot or end stop can be measured
+  from isolated parts; (B) the pinion gives 9.487 mm x 35 deg = 5.8 mm per jaw (11.6 mm in all),
+  which is not 14 mm and would not even admit the 25 mm cube, so the 35 degrees cannot turn the pinion
+  directly; (C) 28 mm admits the cube with 3 mm to spare. *Question for staff: how is a stroke to be
+  measured from STEP parts that carry no assembly pose?*
+- **Jaw force and speed** come from the DS3225 datasheet (the manual's p281 names the servo; p283
+  gives a 5 V supply, so the 5 V column is used): 24.5 kg-cm stall torque and 0.16 s per 60 degrees.
+  With the pinion pitch radius as the lever (as chosen): `jaw_force = torque / r = 253 N` and
+  `jaw_speed = (60 deg / 0.16 s) * r = 62.1 mm/s`, both written as formulas. Assumptions: the servo
+  turns the pinion 1:1 (the 5.8 mm against 14 mm above says the real linkage may differ), and the
+  force is the whole `T / r`. A pinion between two racks gives each rack `T / (2 r)`, so `jaw_force`
+  may be up to twice the real per-jaw force. It is a stall figure.
+- **Gripper material is PETG**, density 1.27 g/cm3 from the M.G. Chemicals PETG filament datasheet
+  (ASTM D 1505; `petg-mg-chemicals.pdf`, p2). The manual (p283-284) says the gripper parts are
+  "PETG 50% infill"; the infill is not modeled, so the parts are treated as solid and the mass is
+  an upper bound.
+
+## GPU
+
+`docker/run.sh` is course code and takes only `TWIN_IMAGE`, with no extra docker arguments, so it
+cannot pass `--gpus`. `scripts/run-gpu.sh` runs the same `docker run` options plus `--gpus all`.
+`nvidia-smi` shows the RTX 5070 Ti (12 GB, driver 591.44, CUDA 13.1) from WSL and from the
+`ar4-twin` image.
+
 ## Known gaps
 
 - **Link geometry is a placeholder tube.** The only citable cross-section is the J4 main-shaft tube

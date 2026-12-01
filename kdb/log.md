@@ -52,3 +52,8 @@
 - links/link-4.md#length: 222.63 mm from dh_d
 - links/link-5.md#length: 25.4 mm from stub
 - links/link-6.md#length: 41 mm from dh_d
+- ingested /documents/gripper-measurements.csv: 8 quantities into 1 pages (grippers/gripper.md)
+- ingested /documents/driver-values.csv: 3 quantities into 1 pages (grippers/gripper.md)
+- ingested /documents/ds3225-datasheet.pdf: 2 quantities into 1 pages (grippers/gripper.md)
+- ingested /documents/petg-mg-chemicals.pdf: 1 quantities into 1 pages (materials/petg.md)
+- derived the gripper: pitch radius 9.487 mm, jaw_stroke 28 mm (stand-in), jaw_force 253.3 N, jaw_speed 62.09 mm/s

@@ -5,3 +5,6 @@ j3_velocity_limit,60,deg/s,aegean-ai/ar4_ros_driver,annin_ar4_firmware/AR4_teens
 j4_velocity_limit,60,deg/s,aegean-ai/ar4_ros_driver,annin_ar4_firmware/AR4_teensy/AR4_teensy.ino,cd7868a0571fc2e2b8575214ec5058974b24049c,152,JOINT_MAX_SPEED[3]
 j5_velocity_limit,60,deg/s,aegean-ai/ar4_ros_driver,annin_ar4_firmware/AR4_teensy/AR4_teensy.ino,cd7868a0571fc2e2b8575214ec5058974b24049c,152,JOINT_MAX_SPEED[4]
 j6_velocity_limit,60,deg/s,aegean-ai/ar4_ros_driver,annin_ar4_firmware/AR4_teensy/AR4_teensy.ino,cd7868a0571fc2e2b8575214ec5058974b24049c,152,JOINT_MAX_SPEED[5]
+gripper_open_servo_angle,35,deg,ycheng517/ar4_ros_driver,annin_ar4_driver/config/gripper_driver.yaml,4b88db1c924515f7ce343105d46a637ecf2d7659,6,open_servo_angle
+gripper_closed_servo_angle,0,deg,ycheng517/ar4_ros_driver,annin_ar4_driver/config/gripper_driver.yaml,4b88db1c924515f7ce343105d46a637ecf2d7659,5,closed_servo_angle
+gripper_jaw_travel,0.014,m,ycheng517/ar4_ros_driver,annin_ar4_description/urdf/ar_gripper_macro.xacro,4b88db1c924515f7ce343105d46a637ecf2d7659,80,gripper_jaw1_joint limit upper

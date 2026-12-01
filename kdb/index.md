@@ -40,3 +40,8 @@
 ## materials
 
 - [Aluminum 6061-T6 material](/materials/aluminum-6061-t6.md)
+- [PETG material](/materials/petg.md)
+
+## grippers
+
+- [gripper gripper](/grippers/gripper.md)
