@@ -28,9 +28,15 @@
   package page lists `17E19S1684MB4-200RS-AR4` for J5 (holding torque 0.44 N m). Annin may have
   changed the part between revisions. That datasheet is not ingested. J5 is a lead-screw drive, so
   its `effort_limit` has to come from its own calculation, not from motor torque times a reduction.
-- **J2 and J3 datasheets have no text layer** (the text is converted to outlines, so `okf-ground`
-  has nothing to quote). Their values are not in the kDB yet. They wait for printed product pages
-  with real text. Open question for course staff: may the kDB cite a printed product page.
+- **J2 and J3 datasheets are cited as OCR'd copies.** The Stepperonline PDFs have their text
+  converted to outlines, so `okf-ground` had nothing to quote. `kdb/documents/j2-...ocr.pdf` and
+  `j3-...ocr.pdf` are those sheets with the page rotation applied and an invisible OCR text layer
+  added over the unchanged drawing; the originals sit beside them. The OCR'd figures were checked
+  against the rendered drawing (J2: holding torque 1.02, efficiency 94.00%, max permissible 25.00;
+  J3: 0.39, 94.00%, 10.00). Open question for course staff: may the kDB cite an OCR'd copy of a
+  datasheet. If not, delete the J2 and J3 motor and gearbox quantities and their effort limits.
+- **J6 max permissible torque is 8.50 N m** (row "MAX PERMISSIBLE TORQUE", not the 17.00
+  "MOMENT PERMISSIBLE TORQUE" row below it). Checked against the rendered page.
 - **effort_limit for J1, J4 and J6** is `holding_torque * total_reduction * efficiency` (the motor
   binds in all three; the gearbox rating is higher). Holding torque is a standstill figure, so this
   overstates what a stepper gives at speed. If the arm cannot lift in simulation, question this first.

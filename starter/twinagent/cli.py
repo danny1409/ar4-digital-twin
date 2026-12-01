@@ -8,7 +8,7 @@ import tomllib
 from pathlib import Path
 
 from kdb_tools import config, guard
-from pydantic_ai.exceptions import UsageLimitExceeded
+from pydantic_ai.exceptions import ModelHTTPError, UsageLimitExceeded
 
 from . import cad, dh, effort, freecad, ingest, limits, links, pages
 from .settings import settings
@@ -82,6 +82,10 @@ def main(argv: list[str] | None = None) -> int:
     except NotImplementedError as e:
         print(f"twin {args.cmd}: not written yet: {e}", file=sys.stderr)
         return 2
+    except ModelHTTPError as e:  # the model server refused: say why in one line, not as a traceback
+        body = e.body.get("message", e.body) if isinstance(e.body, dict) else e.body
+        print(f"twin {args.cmd}: the model server answered {e.status_code}: {str(body)[:300]}", file=sys.stderr)
+        return 1
     except (guard.PromptTooLong, config.ConfigError, ValueError, UsageLimitExceeded) as e:
         print(f"twin {args.cmd}: {e}", file=sys.stderr)
         return 1

@@ -18,3 +18,12 @@
 - joints/j1.md#effort_limit: motor rule (motor 14.98 N m, gearbox 20 N m), motor binds
 - joints/j4.md#effort_limit: motor rule (motor 5.896 N m, gearbox 11.2 N m), motor binds
 - joints/j6.md#effort_limit: motor rule (motor 2.35 N m, gearbox 8.5 N m), motor binds
+- ingested /documents/j2-23HS22-2804D-YGS50-AR4.ocr.pdf: 3 quantities into 2 pages (gearboxes/j2.md, motors/j2.md)
+- ingested /documents/j3-17HS15-1684D-EG50-AR4.ocr.pdf: 4 quantities into 2 pages (gearboxes/j3.md, motors/j3.md)
+- gearboxes/j3.md#ratio: /documents/j3-17HS15-1684D-EG50-AR4.ocr.pdf states the same value; kept the citation of /documents/AR4-MK4-motor-step-calculations.xlsx
+- derived effort_limit on 5 joint pages
+- joints/j1.md#effort_limit: motor rule (motor 14.98 N m, gearbox 20 N m), motor binds
+- joints/j2.md#effort_limit: gearbox rule (motor 47.94 N m, gearbox 25 N m), gearbox binds
+- joints/j3.md#effort_limit: gearbox rule (motor 18.33 N m, gearbox 10 N m), gearbox binds
+- joints/j4.md#effort_limit: motor rule (motor 5.896 N m, gearbox 11.2 N m), motor binds
+- joints/j6.md#effort_limit: motor rule (motor 2.35 N m, gearbox 8.5 N m), motor binds

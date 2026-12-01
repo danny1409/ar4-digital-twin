@@ -9,6 +9,6 @@ def settings(cfg: Config) -> dict:
     s = settings_from(cfg)
     s["extra_body"] = {
         "reasoning": {"enabled": True},
-        "provider": {"only": ["pearl-research/fp8"], "allow_fallbacks": False},
+        "provider": {"order": ["pearl-research"], "allow_fallbacks": True},
     }
     return s
