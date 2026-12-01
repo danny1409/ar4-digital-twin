@@ -114,6 +114,16 @@ cannot pass `--gpus`. `scripts/run-gpu.sh` runs the same `docker run` options pl
   of the gap, but their masses are not stated in the allowed documents (the datasheets give no
   weight), so it is not done.
 
+## cad/ar4.FCStd
+
+`starter/twinagent/assemble.py` builds it in the container: each link is a rigid copy of its
+document's body, labeled with its link page's stem and placed at its DH frame at q = 0, and the
+gripper is its base and two jaws as boxes of the kDB's sizes at link 6's frame (the boxes
+`twin/build.py` builds). It has no assembly joints. `twin-sync` checks only the poses at q = 0, so
+rigid copies are enough for that, but the assembly does not articulate. The gripper's own FreeCAD
+documents are not made; the gripper is these boxes, whose sizes come from the cited STEP
+measurements.
+
 ## twin/build.py
 
 `twin-check twin/build.py` passes with no findings, the grasp test included (10 bodies, 10 joints,
