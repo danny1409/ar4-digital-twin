@@ -36,7 +36,7 @@ def test_force_speed_and_stroke_are_formulas_the_checker_recomputes(tmp_path):
     fm, _ = ingest._read(root / "grippers/gripper.md")
     q = fm["quantities"]
     assert q["pinion_pitch_radius"]["value"] == pytest.approx(9.4869, abs=1e-3)
-    assert q["jaw_stroke"]["value"] == pytest.approx(28.0) and q["jaw_stroke"]["unit"] == "mm"
+    assert q["jaw_stroke"]["value"] == pytest.approx(14.0) and q["jaw_stroke"]["unit"] == "mm"   # per jaw
     assert q["jaw_force"]["value"] == pytest.approx(24.5 * 0.0980665 / 0.0094869, rel=1e-3) and q["jaw_force"]["unit"] == "N"
     assert q["jaw_speed"]["value"] == pytest.approx(60 * 0.0174532925 / 0.16 * 9.4869, rel=1e-3) and q["jaw_speed"]["unit"] == "mm/s"
     assert fm["material"] == "/materials/petg.md"

@@ -60,10 +60,10 @@ def measure(step_dir: Path) -> list[list]:
                      "number of distinct angular positions of the tip faces (cylinders at the largest radius), evenly spaced"))
     rows.append(_row("gripper_pinion_tip_radius", round(tip, 3), "mm", "AR4_SG1_gear.STEP", "gear",
                      "largest distance of any vertex from the gear axis (the x axis)"))
-    for jaw in ("jaw1", "jaw2"):
-        box = Part.read(str(step_dir / f"AR4_SG1_{jaw}.STEP")).BoundBox
+    for part in ("jaw1", "jaw2", "base"):
+        box = Part.read(str(step_dir / f"AR4_SG1_{part}.STEP")).BoundBox
         for axis_name, size in (("x", box.XLength), ("y", box.YLength), ("z", box.ZLength)):
-            rows.append(_row(f"gripper_{jaw}_size_{axis_name}", round(size, 2), "mm", f"AR4_SG1_{jaw}.STEP", jaw,
+            rows.append(_row(f"gripper_{part}_size_{axis_name}", round(size, 2), "mm", f"AR4_SG1_{part}.STEP", part,
                              f"bounding box length along {axis_name} in the part's own coordinates"))
     return rows
 

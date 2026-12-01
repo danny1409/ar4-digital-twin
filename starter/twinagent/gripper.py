@@ -6,7 +6,7 @@ grippers/gripper.md holds, each cited:
   servo_stall_torque, servo_time_per_60deg   the DS3225 datasheet's 5 V column (the manual's gripper runs from 5 V)
 and this writes, as formulas the checker recomputes:
   pinion_pitch_radius = tip * N / (N + 2)             the pinion is the lever of the rack and pinion
-  jaw_stroke          = 2 * jaw_travel                STAND-IN: both jaws, each moving the driver's travel
+  jaw_stroke          = jaw_travel                    STAND-IN: each jaw's open limit is the driver's per-jaw travel
   jaw_force           = stall torque / pitch radius
   jaw_speed           = (60 deg / time per 60 deg) * pitch radius
 and sets the gripper's material. No number is invented here. See NOTES.md for what each one assumes.
@@ -55,8 +55,8 @@ def derive_gripper(root: Path, material: str = "/materials/petg.md") -> list[str
     torque_factor, mm = U.UNITS[q["servo_stall_torque"]["unit"]][1], U.UNITS["mm"][1]
     q["pinion_pitch_radius"] = {"value": _number(round(pitch, 9)), "unit": "mm",
                                 "formula": f"{REF}pinion_tip_radius * {REF}pinion_teeth / ({REF}pinion_teeth + 2)"}
-    q["jaw_stroke"] = {"value": _number(round(2 * q["jaw_travel"]["value"] * U.UNITS[q["jaw_travel"]["unit"]][1] / mm, 9)),
-                       "unit": "mm", "formula": f"2 * {REF}jaw_travel * {U.UNITS[q['jaw_travel']['unit']][1]!r} / {mm!r}"}
+    q["jaw_stroke"] = {"value": _number(round(q["jaw_travel"]["value"] * U.UNITS[q["jaw_travel"]["unit"]][1] / mm, 9)),
+                       "unit": "mm", "formula": f"{REF}jaw_travel * {U.UNITS[q['jaw_travel']['unit']][1]!r} / {mm!r}"}
     q["jaw_force"] = {"value": _number(round(si("servo_stall_torque") / (pitch * mm), 9)), "unit": "N",
                       "formula": f"{REF}servo_stall_torque * {torque_factor!r} / ({REF}pinion_pitch_radius * {mm!r})"}
     q["jaw_speed"] = {"value": _number(round(angle / si("servo_time_per_60deg") * pitch, 9)), "unit": "mm/s",
@@ -66,6 +66,6 @@ def derive_gripper(root: Path, material: str = "/materials/petg.md") -> list[str
     fm["generated"] = {"by": ACTOR, "at": dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()}
     _write(root / PAGE, fm, _body(fm))
     _append_log(root, [f"derived the gripper: pitch radius {q['pinion_pitch_radius']['value']:.4g} mm, jaw_stroke "
-                       f"{q['jaw_stroke']['value']:.4g} mm (stand-in), jaw_force {q['jaw_force']['value']:.4g} N, "
+                       f"{q['jaw_stroke']['value']:.4g} mm per jaw (stand-in), jaw_force{q['jaw_force']['value']:.4g} N, "
                        f"jaw_speed {q['jaw_speed']['value']:.4g} mm/s"])
     return [PAGE]

@@ -7,3 +7,6 @@ gripper_jaw1_size_z,31.35,mm,AR4_SG1_jaw1.STEP,jaw1,e5cf6adc28f0f062cafbb7c3451f
 gripper_jaw2_size_x,30.86,mm,AR4_SG1_jaw2.STEP,jaw2,e5cf6adc28f0f062cafbb7c3451f7ce459211aa2,bounding box length along x in the part's own coordinates
 gripper_jaw2_size_y,31.5,mm,AR4_SG1_jaw2.STEP,jaw2,e5cf6adc28f0f062cafbb7c3451f7ce459211aa2,bounding box length along y in the part's own coordinates
 gripper_jaw2_size_z,31.35,mm,AR4_SG1_jaw2.STEP,jaw2,e5cf6adc28f0f062cafbb7c3451f7ce459211aa2,bounding box length along z in the part's own coordinates
+gripper_base_size_x,60.0,mm,AR4_SG1_base.STEP,base,e5cf6adc28f0f062cafbb7c3451f7ce459211aa2,bounding box length along x in the part's own coordinates
+gripper_base_size_y,37.8,mm,AR4_SG1_base.STEP,base,e5cf6adc28f0f062cafbb7c3451f7ce459211aa2,bounding box length along y in the part's own coordinates
+gripper_base_size_z,26.4,mm,AR4_SG1_base.STEP,base,e5cf6adc28f0f062cafbb7c3451f7ce459211aa2,bounding box length along z in the part's own coordinates

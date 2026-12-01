@@ -61,14 +61,15 @@ original file sits beside it in `kdb/documents/`. Open questions for course staf
   its own local coordinates, not in an assembly pose, and the two rods are not in the zip as STEP,
   so only part sizes and the pinion's geometry are measured: 18 teeth (the tip faces are exactly
   20.0 degrees apart), tip radius 10.541 mm, so module 1.0541 and pitch radius 9.487 mm.
-- **`jaw_stroke` is a stand-in: 2 x 14 mm = 28 mm.** The 14 mm is the driver's per-jaw travel
-  (`ar_gripper_macro.xacro` line 80, `ycheng517/ar4_ros_driver` at `4b88db1`; `jaw_opening` in
-  `skill.py` is the sum of both jaws). The README allows that travel only for force and speed, not
-  to size the gripper, so this bends that rule. Why: (A) no rail, slot or end stop can be measured
-  from isolated parts; (B) the pinion gives 9.487 mm x 35 deg = 5.8 mm per jaw (11.6 mm in all),
-  which is not 14 mm and would not even admit the 25 mm cube, so the 35 degrees cannot turn the pinion
-  directly; (C) 28 mm admits the cube with 3 mm to spare. *Question for staff: how is a stroke to be
-  measured from STEP parts that carry no assembly pose?*
+- **`jaw_stroke` is a stand-in: 14 mm per jaw.** Each jaw's open limit reads `jaw_stroke` (README),
+  so it is a per-jaw value. The 14 mm is the driver's per-jaw travel (`ar_gripper_macro.xacro` line
+  80, `ycheng517/ar4_ros_driver` at `4b88db1`). The README allows that travel only for force and
+  speed, not to size the gripper, so this bends that rule. Why: (A) no rail, slot or end stop can be
+  measured from isolated parts; (B) the pinion gives 9.487 mm x 35 deg = 5.8 mm per jaw (11.6 mm in
+  all), which is not 14 mm and would not even admit the 25 mm cube, so the 35 degrees cannot turn the
+  pinion directly; (C) two jaws of 14 mm open 28 mm plus the closed gap, which admits the 25 mm
+  cube. *Question for staff: how is a stroke to be measured from STEP parts that carry no assembly
+  pose?*
 - **Jaw force and speed** come from the DS3225 datasheet (the manual's p281 names the servo; p283
   gives a 5 V supply, so the 5 V column is used): 24.5 kg-cm stall torque and 0.16 s per 60 degrees.
   With the pinion pitch radius as the lever (as chosen): `jaw_force = torque / r = 253 N` and
@@ -103,6 +104,23 @@ cannot pass `--gpus`. `scripts/run-gpu.sh` runs the same `docker run` options pl
   *Question for staff: how are image-only dimensions (p359, chapters 1 and 2) to be cited?* The
   base is fixed to the world, so its stub does not affect the dynamics. p359 shows a base footprint
   of about 211.42 x 324 mm as an image; replace the stub if staff allow citing it.
-- **Mass against the manual's 12.25 kg** (p360, robot weight with aluminum). Not measured yet.
-  `twin-check` reports the twin's total mass once `twin/build.py` exists. With tube-profile
-  placeholder links it is not expected to match, and any gap will be recorded here.
+- **Mass against the manual's 12.25 kg** (p360, robot weight with aluminum), measured by building
+  the twin and summing Newton's body masses: base 4.7 g, links 1 to 6 33.5, 56.3, 4.7, 41.1, 4.7 and
+  7.6 g, so the arm is **0.1525 kg, 1.2% of 12.25 kg, a gap of 12.1 kg**. The gripper adds 0.118 kg
+  (total 0.271 kg). The cause is the placeholder: thin-walled tubes (0.889 mm) with no motors,
+  gearboxes, belts, boards or enclosure, which are most of a real AR4's mass. The effort limits
+  come from the real motors, so the twin has motor-sized torques on a very light arm; expect it to
+  respond far more briskly than the real one. Adding the motors as point masses would close most
+  of the gap, but their masses are not stated in the allowed documents (the datasheets give no
+  weight), so it is not done.
+
+## twin/build.py
+
+`twin-check twin/build.py` passes with no findings, the grasp test included (10 bodies, 10 joints,
+81 kDB reads, full DH chain, jaw penetration 0.06 mm, slip 0). Links are the `cad/*.stl` meshes;
+joint n turns about the z axis of frame n-1, placed from the kDB's DH rows. Typed in `build.py`,
+and so not traced to a source: the closed gap between the jaw faces (2 mm, a placeholder so the
+closed jaws do not touch), and the way the measured part sizes become the gripper's boxes (the base
+box is the base part's bounding box, each jaw is a box as long as the part and as wide, and half its
+x length thick). The gripper sits at link 6's frame origin with z along link 6's axis, which is
+where its flange face is; that placement is an assumption.
