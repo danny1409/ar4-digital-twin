@@ -1,18 +1,20 @@
-"""PPO training of a skill with rsl_rl, on the guide's configuration, evaluated on fresh randomized episodes as it goes.
+"""PPO training of a skill with rsl_rl, on the guide's configuration, with checkpoints chosen on a validation seed.
 
-    scripts/run-gpu.sh (TWIN_IMAGE=ar4-train) python -m pickplace.train pick --envs 4096 --seed 0 --iterations 400
+    TWIN_IMAGE=ar4-train scripts/run-gpu.sh python -m pickplace.train pick --envs 4096 --seed 1 --iterations 400
+    TWIN_IMAGE=ar4-train scripts/run-gpu.sh python -m pickplace.train pick --select runs/pick-seed0   # an existing run
 
-Every `--eval-every` iterations it saves a checkpoint, exports the policy as a TorchScript skill (observation normalizer
-inside, as the course's interface requires) and measures the success rate on --eval-episodes episodes drawn from the practice
-seed, which training never uses. Keep every checkpoint and export the best one: the guide found that pick peaks and then
-degrades.
+Every --eval-every iterations it saves a checkpoint, exports the policy as a TorchScript skill (the observation normalizer
+inside, as the course's interface requires), has check_skill look at it, and measures the success rate on --eval-episodes
+episodes drawn from --val-seed, with the evaluation generator reseeded each time so every checkpoint sees the same worlds.
+The best checkpoint by that score is the chosen one (the guide found that pick peaks and then degrades, so every checkpoint
+is kept), and it is evaluated once on the practice seed, which training never uses; that number is the estimate.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import os
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -20,10 +22,12 @@ from pathlib import Path
 import torch
 
 from rsl_rl.runners import OnPolicyRunner
-from twin_tools.skill import check_skill
+from twin_tools.skill import check_skill, load_skill
 from twin_tools.task import PRACTICE_SEED
 
 from .env import EPISODE_STEPS, PickEnv
+
+DEFAULT_VAL_SEED = 12345
 
 # The guide's rsl_rl configuration: Isaac Lab's Franka lift settings with observation normalization inside the model.
 CONFIG = {
@@ -41,26 +45,45 @@ CONFIG = {
 }
 
 
+def skill_policy(path: Path, device: str = "cuda:0"):
+    """A TorchScript skill as a policy on the environment's observation dictionary."""
+    act = load_skill(path, device)
+    return lambda obs: act(obs["policy"])
+
+
 @torch.no_grad()
-def evaluate(policy, env: PickEnv, episodes: int) -> dict:
-    """The success rate of a deterministic policy on `episodes` fresh episodes: one per world, the first to end counts.
-    A time out, a cube beyond 1 m and a non-finite world are failures."""
+def evaluate(policy, env: PickEnv, episodes: int, seed: int) -> dict:
+    """The success rate of a deterministic policy on `episodes` fresh episodes drawn from `seed`: one per world, the first to
+    end counts. A time out, a cube beyond 1 m and a non-finite world are failures."""
     assert episodes <= env.num_envs
+    env.reseed(seed)
     env._reset(torch.arange(env.num_envs, device=env.device))
     obs = env.get_observations()
     outcome = torch.zeros(env.num_envs, dtype=torch.long, device=env.device)   # 0 running, 1 success, 2 failure
     steps = torch.zeros(env.num_envs, dtype=torch.long, device=env.device)
     for t in range(EPISODE_STEPS + 2):
         obs, _, dones, _ = env.step(policy(obs))
-        ended = (dones.bool()) & (outcome == 0)
+        ended = dones.bool() & (outcome == 0)
         outcome[ended & env.last_success] = 1
         outcome[ended & ~env.last_success] = 2
         steps[ended] = t + 1
         if (outcome[:episodes] != 0).all():
             break
     won = outcome[:episodes] == 1
-    return {"success": float(won.float().mean()), "episodes": episodes,
+    return {"success": float(won.float().mean()), "episodes": episodes, "seed": seed,
             "seconds_to_success": float(steps[:episodes][won].float().mean() / 50) if won.any() else None}
+
+
+def choose_and_estimate(skills: Path, names: list[str], eval_env: PickEnv, episodes: int, val_seed: int, history: list[dict]):
+    """Pick the best exported skill by validation score, evaluate it once on the practice seed, and copy it to pick.pt."""
+    best = max(history, key=lambda r: r["success"])
+    chosen = skills / best["skill"]
+    estimate = evaluate(skill_policy(chosen), eval_env, episodes, PRACTICE_SEED)
+    shutil.copy(chosen, skills / "pick.pt")
+    final = {"chosen": best["skill"], "iteration": best.get("iteration"), "validation": best, "practice_estimate": estimate,
+             "check_skill": check_skill(skills / "pick.pt") or "ok"}
+    print("CHOSEN", json.dumps(final), flush=True)
+    return final
 
 
 def main(argv=None) -> int:
@@ -68,12 +91,28 @@ def main(argv=None) -> int:
     p.add_argument("skill", choices=["pick"])
     p.add_argument("--envs", type=int, default=4096)
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--val-seed", type=int, default=DEFAULT_VAL_SEED)
     p.add_argument("--iterations", type=int, default=400)
     p.add_argument("--eval-every", type=int, default=25)
     p.add_argument("--eval-episodes", type=int, default=512)
     p.add_argument("--out", type=Path, default=Path("runs"))
+    p.add_argument("--select", type=Path, help="evaluate the skills in an existing run directory instead of training")
     args = p.parse_args(argv)
-    assert args.seed != PRACTICE_SEED, "the practice seed is for evaluation, never for training"
+    assert args.val_seed != PRACTICE_SEED, "the practice seed is kept for the final estimate"
+
+    if args.select:  # re-evaluate a finished run's exported skills on the validation seed
+        skills = args.select / "skills"
+        eval_env = PickEnv(args.eval_episodes, seed=args.val_seed)
+        history = []
+        for path in sorted(skills.glob(f"{args.skill}_*.pt"), key=lambda q: int(q.stem.split("_")[-1])):
+            r = evaluate(skill_policy(path), eval_env, args.eval_episodes, args.val_seed)
+            history.append(r | {"skill": path.name, "iteration": int(path.stem.split("_")[-1])})
+            print("VAL", json.dumps(history[-1]), flush=True)
+        final = choose_and_estimate(skills, [], eval_env, args.eval_episodes, args.val_seed, history)
+        (args.select / "selection.json").write_text(json.dumps({"validation": history, "final": final}, indent=1))
+        return 0
+
+    assert args.seed not in (PRACTICE_SEED, args.val_seed), "a training seed must differ from the validation and practice seeds"
     torch.manual_seed(args.seed)
     out = args.out / f"{args.skill}-seed{args.seed}"
     out.mkdir(parents=True, exist_ok=True)
@@ -81,12 +120,9 @@ def main(argv=None) -> int:
     skills.mkdir(exist_ok=True)
 
     env = PickEnv(args.envs, seed=args.seed)
-    eval_env = PickEnv(args.eval_episodes, seed=PRACTICE_SEED)
-    cfg = json.loads(json.dumps(CONFIG))
-    runner = OnPolicyRunner(env, cfg, str(out / "log"), device="cuda:0")
-    history = []
-    done_iterations = 0
-    t0 = time.time()
+    eval_env = PickEnv(args.eval_episodes, seed=args.val_seed)
+    runner = OnPolicyRunner(env, json.loads(json.dumps(CONFIG)), str(out / "log"), device="cuda:0")
+    history, done_iterations, t0 = [], 0, time.time()
     while done_iterations < args.iterations:
         chunk = min(args.eval_every, args.iterations - done_iterations)
         runner.learn(num_learning_iterations=chunk, init_at_random_ep_len=done_iterations == 0)
@@ -95,14 +131,14 @@ def main(argv=None) -> int:
         name = f"{args.skill}_{done_iterations}.pt"
         runner.export_policy_to_jit(str(skills), name)
         problems = check_skill(skills / name)
-        policy = runner.get_inference_policy(device="cuda:0")
-        result = evaluate(policy, eval_env, args.eval_episodes) | {"iteration": done_iterations, "minutes": round((time.time() - t0) / 60, 1),
-                                                                    "check_skill": problems or "ok"}
+        result = evaluate(runner.get_inference_policy(device="cuda:0"), eval_env, args.eval_episodes, args.val_seed)
+        result |= {"iteration": done_iterations, "skill": name, "minutes": round((time.time() - t0) / 60, 1),
+                   "check_skill": problems or "ok", "resets_out_of_draws": env.total_out_of_draws}
         history.append(result)
         print("EVAL", json.dumps(result), flush=True)
         (out / "eval.json").write_text(json.dumps(history, indent=1))
-    best = max(history, key=lambda r: r["success"])
-    print("BEST", json.dumps(best), flush=True)
+    final = choose_and_estimate(skills, [], eval_env, args.eval_episodes, args.val_seed, history)
+    (out / "final.json").write_text(json.dumps(final, indent=1))
     return 0
 
 

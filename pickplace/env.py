@@ -19,6 +19,7 @@ from twin_tools.task import ACTION_TIMEOUT_S, HOLD_S, TABLE_Z, sample_placements
 
 from . import predicates as P
 from .kin import Arm, down_pose
+from .overlap import MAX_DRAWS, Overlap
 from .sim import Sim
 from .state import View, reset
 
@@ -49,21 +50,43 @@ class PickEnv(VecEnv):
         self.sim = Sim(num_envs, device=device)
         self.view = View(self.sim, self.arm)
         self.home = torch.tensor(home_pose(self.arm), dtype=torch.float32, device=device)
-        self.rng = np.random.default_rng(seed)
+        self.overlap = Overlap(self.arm, device)
+        self.reseed(seed)
         self.episode_length_buf = torch.zeros(num_envs, dtype=torch.long, device=device)
         self.last_action = torch.zeros(num_envs, 7, device=device)
         self.hold_count = torch.zeros(num_envs, dtype=torch.long, device=device)
-        self.resets_without_draw = 0
+        self.out_of_draws, self.total_out_of_draws = 0, 0
         self._reset(torch.arange(num_envs, device=device))
 
     # -- resets ---------------------------------------------------------------------------------------------------------
-    def _reset(self, ids: torch.Tensor) -> None:
-        k = len(ids)
+    def _draw(self, k: int):
         cube, box = sample_placements(self.rng, k)
-        noise = (torch.rand(k, 6, device=self.device) * 2 - 1) * HOME_NOISE
+        noise = (torch.rand(k, 6, device=self.device, generator=self.gen) * 2 - 1) * HOME_NOISE
         arm_q = torch.maximum(torch.minimum(self.home + noise, self.sim.upper), self.sim.lower)
-        reset(self.sim, ids, arm_q, torch.tensor(cube, dtype=torch.float32, device=self.device),
-              torch.tensor(box, dtype=torch.float32, device=self.device))
+        return (arm_q, torch.tensor(cube, dtype=torch.float32, device=self.device),
+                torch.tensor(box, dtype=torch.float32, device=self.device))
+
+    def reseed(self, seed: int) -> None:
+        """Restart the random draws, so that evaluations of different checkpoints see the same worlds."""
+        self.rng = np.random.default_rng(seed)
+        self.gen = torch.Generator(device=self.device)
+        self.gen.manual_seed(seed)
+
+    def _reset(self, ids: torch.Tensor) -> None:
+        """Reset worlds into the pick precondition. A start whose arm, cube or box overlap is redrawn, up to MAX_DRAWS times."""
+        k = len(ids)
+        arm_q, cube, box = self._draw(k)
+        bad = self.overlap(arm_q, cube, box)
+        for _ in range(MAX_DRAWS - 1):
+            if not bad.any():
+                break
+            idx = torch.nonzero(bad).flatten()
+            a2, c2, b2 = self._draw(len(idx))
+            arm_q[idx], cube[idx], box[idx] = a2, c2, b2
+            bad[idx] = self.overlap(a2, c2, b2)
+        self.out_of_draws = int(bad.sum())                         # worlds that kept an overlapping start
+        self.total_out_of_draws += self.out_of_draws
+        reset(self.sim, ids, arm_q, cube, box)
         self.episode_length_buf[ids] = 0
         self.last_action[ids] = 0.0
         self.hold_count[ids] = 0
@@ -110,7 +133,9 @@ class PickEnv(VecEnv):
                "/reaching": terms["reaching"].mean(), "/non_finite_worlds": bad.float().sum(), "/cube_out_of_range": far.float().sum()}
         ids = torch.nonzero(done).flatten()
         self.last_success = success.clone()
+        self.out_of_draws = 0
         if len(ids):
             self._reset(ids)
+        log["/resets_out_of_draws"] = torch.tensor(float(self.out_of_draws), device=self.device)
         extras = {"time_outs": time_outs, "log": log}
         return self.get_observations(), reward, done.to(torch.long), extras
