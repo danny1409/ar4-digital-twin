@@ -190,6 +190,19 @@ jaws. Timing: the scripted pick takes a median of 3.9 s (maximum 7.2 s) and the 
 4.7 s (maximum 5.6 s) against the grader's 5 s per action, and these success counts do not enforce that
 limit. A learned skill has to be faster than the script, and the reward needs time pressure.
 
+## Pick skill, seed 0
+
+PPO with the guide's configuration (4096 worlds, 24 steps per iteration, 400 iterations, 55 minutes including one
+stall of 12 minutes when the laptop paused). `pickplace/train.py` evaluated each checkpoint on 512 episodes from the
+validation seed 12345, which training never used, and the evaluation generator was reseeded each time. Validation
+success by iteration: 25: 0%, 50: 0%, 75: 0%, 100: 4%, 125: 10%, 150: 8%, 175: 11%, 200: 24%, 225: 43%, 250: 43%,
+275: 45%, 300: 51%, 325: 52%, 350: 59%, 375: 56%, 400: 66%. The best checkpoint by that score is iteration 400
+(65.6%); evaluated once on the practice seed 30000 (512 episodes) it gives **57.8%**, with a mean of 2.8 s to success
+against the grader's 5 s per action. That estimate is the number to quote; the validation score was used to choose,
+so it is the optimistic one. Unlike the guide's reference runs, this one had not started to degrade by iteration 400
+(it was still improving), so training longer, or a second seed, is the next thing to try. `skills/pick.pt` is that
+checkpoint, and `check_skill` accepts it. No start ran out of overlap redraws (the test is in `overlap.py`).
+
 ## cad/ar4.FCStd
 
 `starter/twinagent/assemble.py` builds it in the container: each link is a rigid copy of its
