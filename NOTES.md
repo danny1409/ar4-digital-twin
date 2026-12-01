@@ -168,6 +168,28 @@ peak 3.2 mm, a few steps), not the hold: while the cube is clamped its typical p
 carry (world 6 above); with the force at 126 N a cube that sits slightly off-flat is squeezed out.
 The force question therefore stays open for course staff, as above.
 
+### Grasp height and what the scripted failures are (256 episodes, practice seed, 126.6 N)
+
+`build.py`'s grasp frame is at the middle of the jaw's length (26.4 mm of base plus half of the
+31.35 mm jaw), the same offset `kin.py` uses. The scripted pick had held the cube in the jaw's lower half
+(its centre 7 mm toward the tips). Grasp-frame height above the table against pick-then-place success on
+256 episodes: 20 mm 69.5%, 17.5 mm 84.4%, 16.5 mm 84.4%; 17.5 mm is kept (the jaw tip is then 1.5 mm
+above the table at the end of closing, and never touched it in any world). The same setting rerun for the
+failure classification gave 80.5%, so the run-to-run spread is a few points.
+
+| Outcome | Worlds |
+|---|---|
+| Success | 206 (80.5%) |
+| Cube slid toward the jaw tips, then dropped in the carry | 31 (12.1%) |
+| Missed grasp (the cube still on the table after closing and lifting began) | 18 (7.0%) |
+| No IK plan | 1 (0.4%) |
+| Cube knocked during the descent, dropped near the box, or any other type | 0 |
+
+For the staff question on the grip force: 31 of 50 failures are the cube being squeezed out along the
+jaws. Timing: the scripted pick takes a median of 3.9 s (maximum 7.2 s) and the scripted place a median of
+4.7 s (maximum 5.6 s) against the grader's 5 s per action, and these success counts do not enforce that
+limit. A learned skill has to be faster than the script, and the reward needs time pressure.
+
 ## cad/ar4.FCStd
 
 `starter/twinagent/assemble.py` builds it in the container: each link is a rigid copy of its

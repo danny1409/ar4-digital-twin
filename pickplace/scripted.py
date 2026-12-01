@@ -17,7 +17,8 @@ from twin_tools.task import BOX_WALL_HEIGHT, CUBE_EDGE, TABLE_Z
 from .kin import Arm, down_pose
 
 HOVER = 0.10            # m, the grasp frame's height when moving over the table
-GRASP_Z = 0.020         # m, the grasp frame's height at the cube: a jaw's tip is jaw_half_z below it, so above the table
+GRASP_Z = 0.0175        # m, the grasp frame's height at the cube: a jaw's tip is 15.7 mm below it, so 1.8 mm above the table.
+# 20 mm gave 69.5% pick-and-place on 256 episodes, 17.5 mm and 16.5 mm both 84.4%: the cube sits nearer the jaw's middle.
 PLACE_Z = 0.075         # m, the grasp frame's height when releasing over the box (the cube's bottom is then below the rim)
 SETTLE_STEPS = 30       # control steps a closing or opening takes to finish, 0.6 s
 
