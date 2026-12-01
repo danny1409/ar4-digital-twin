@@ -12,7 +12,9 @@ and the links' frames and joint axes.
 
 from __future__ import annotations
 
+import math
 import shutil
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -102,13 +104,63 @@ A tube, built in execute_python (adapt it; check the result with measurement_ope
     pad.setExpression('Length', 'kDB.length'); doc.recompute()
 The sketch plane is YZ, whose normal is +x, so Reversed = True extrudes from x = 0 to x = -length."""
 
-PLACEMENT = {
-    # link page: where the part sits in its own DH frame, from the DH rows (alpha2 = 0, a2 = 305, d2 = 0)
-    "links/link-2.md": ("Placement: link-2's frame origin is its joint-3 axis, and the joint-2 axis is length behind it along "
-                        "the frame's -x axis. So the tube's axis is the x axis, running from x = -length to x = 0, with its "
-                        "circular cross-section in the YZ plane centered on the axis. The tube is hollow: its bore is "
-                        "one through hole."),
-}
+def _mul(a, b):
+    return [[sum(a[i][k] * b[k][j] for k in range(4)) for j in range(4)] for i in range(4)]
+
+
+def _dh_step(theta, alpha, d, a):
+    """A_n = Rz(theta) Tz(d) Tx(a) Rx(alpha), a 4x4 matrix."""
+    ct, st, ca, sa = math.cos(theta), math.sin(theta), math.cos(alpha), math.sin(alpha)
+    return [[ct, -st * ca, st * sa, a * ct], [st, ct * ca, -ct * sa, a * st], [0, sa, ca, d], [0, 0, 0, 1]]
+
+
+def link_start(kdb: Path, n: int) -> list[float]:
+    """Where the previous frame's origin lies in link n's own DH frame at q = 0, in mm: the far end of the link's tube.
+
+    Computed from the kDB's DH rows (theta offset, alpha, d, a of joints j1 to jn)."""
+    K.use(kdb)
+    frames = [[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]]
+    for j in range(1, n + 1):
+        p = f"joints/j{j}.md"
+        frames.append(_mul(frames[-1], _dh_step(K.si(p, "dh_theta_offset"), K.si(p, "dh_alpha"), K.si(p, "dh_d"), K.si(p, "dh_a"))))
+    here, before = frames[n], frames[n - 1]
+    delta = [before[i][3] - here[i][3] for i in range(3)]
+    return [1000 * sum(here[r][c] * delta[r] for r in range(3)) for c in range(3)]  # R^T (p_{n-1} - p_n)
+
+
+def placement(kdb: Path, link: str) -> str:
+    """Where the link's tube sits in its own DH frame, worked out from the kDB's DH rows."""
+    stem = Path(link).stem
+    bore = " The tube is hollow: its bore is one through hole."
+    if stem == "base":  # frame 0 is the world: a stub standing on the origin
+        return ("Placement: the base is a stub. Its axis is the z axis, running from z = 0 to z = length, with its circular "
+                "cross-section in the XY plane centered on the axis (sketch on XY_Plane, not reversed)." + bore)
+    start = link_start(kdb, int(stem.split("-")[1]))
+    big = [abs(v) for v in start]
+    if max(big) < 1e-6:  # no DH offset: a stub, laid along -x like the others
+        return ("Placement: this link has no DH offset, so it is a stub. Its axis is the x axis, running from x = -length "
+                "to x = 0, with its circular cross-section in the YZ plane centered on the axis (sketch on YZ_Plane, "
+                "Reversed = True)." + bore)
+    axis = big.index(max(big))
+    if sorted(big)[1] < 1e-6:  # all the offset lies along one axis
+        name = "xyz"[axis]
+        plane = {"x": "YZ_Plane", "y": "XZ_Plane", "z": "XY_Plane"}[name]
+        sign = "+" if start[axis] > 0 else "-"
+        return (f"Placement: the tube's axis is the {name} axis, running from {name} = 0 to {name} = {sign}length, with its "
+                f"circular cross-section in the {plane[:2]} plane centered on the axis (sketch on {plane}). The sketch "
+                f"plane's normal may point either way, so after the pad measure the bounding box: it must lie on the "
+                f"{sign}{name} side of the origin, and if it does not, flip the pad's Reversed." + bore)
+    if abs(start[2]) < 1e-6:  # a diagonal in the XY plane: build it along -x like the others, then turn it about z
+        phi = math.degrees(math.atan2(start[1], start[0])) - 180.0
+        phi = phi + 360.0 if phi <= -180.0 else phi
+        return (f"Placement: the tube lies in the XY plane, from the frame origin to the point ({start[0]:.3f}, {start[1]:.3f}, 0) mm. "
+                f"Build it exactly as the straight tube whose axis is the x axis, running from x = 0 to x = -length (sketch on "
+                f"YZ_Plane, Reversed = True), then rotate the Body about the z axis by {phi:.4f} degrees (set the Body's "
+                f"Placement rotation, axis (0, 0, 1)) so that the far end of the axis lands on that point. The rotated "
+                f"tube's bounding box is length*|cos|+tube_od*|sin| along x, length*|sin|+tube_od*|cos| along y and "
+                f"tube_od along z, with the angle {phi:.4f} degrees." + bore)
+    raise ValueError(f"{link} is not along one axis or in the XY plane (start point {[round(v, 3) for v in start]} mm); "
+                     "add its rotation to cad.placement")
 
 
 def host_path(ws: Workspace, path: str) -> Path:
@@ -190,7 +242,10 @@ def mismatches(m: solid.Measure, part: Part) -> list[str]:
 
 
 def build_part(agent: Agent[Workspace, Part], repo: Path, kdb: Path, link: str) -> Part:
-    if link not in PLACEMENT:
-        raise ValueError(f"no placement is written for {link} yet; add its DH-frame placement to cad.PLACEMENT")
-    task = f"Model the link described on {link}. {PLACEMENT[link]}"
+    try:
+        where = placement(kdb, link)
+    except K.KdbError as e:  # no DH rows to work the placement out from: the agent gets the page alone
+        print(f"cad: no placement for {link}: {e}", file=sys.stderr)
+        where = ""
+    task = f"Model the link described on {link}. {where}".strip()
     return agent.run_sync(task, deps=Workspace(repo, kdb), usage_limits=UsageLimits(request_limit=60)).output
