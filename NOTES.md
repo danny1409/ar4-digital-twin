@@ -12,5 +12,12 @@
 - **Joint limits are parsed in code.** The range strings in A4:A9, such as `J2 * ( -42  /  90 )`,
   have irregular spacing that a model cannot reliably copy as a citation, so `twin limits` parses
   them and cites each whole cell.
+- **Link material is aluminum 6061-T6, a deliberate choice.** The manual (p6) says only that the
+  main structural components are aluminum and names no alloy. 6061-T6 is the usual alloy for
+  machined parts like these. Its density, 2.7 g/cm³, comes from the Aerospace Metals datasheet
+  "Aluminum 6061-T6; 6061-T651" (`kdb/documents/aluminum-6061-t6.pdf`, p1). It is the generic
+  alloy figure, not specific to one product form, and common structural alloys differ by only a
+  few percent. The quote is the value cell alone ("2.7 g/cc") because the PDF's property table
+  puts the row label and the value in separate cells.
 - The other DH lengths in the workbook (d1 = 169.77, a1 = 64.2, a2 = 305, d4 = 222.63, in mm)
   agree with the p359 drawing.
