@@ -74,11 +74,16 @@ def evaluate(policy, env: PickEnv, episodes: int, seed: int) -> dict:
             "seconds_to_success": float(steps[:episodes][won].float().mean() / 50) if won.any() else None}
 
 
-def choose_and_estimate(skills: Path, names: list[str], eval_env: PickEnv, episodes: int, val_seed: int, history: list[dict]):
-    """Pick the best exported skill by validation score, evaluate it once on the practice seed, and copy it to pick.pt."""
+def choose_and_estimate(skills: Path, names: list[str], eval_env: PickEnv, episodes: int, val_seed: int, history: list[dict],
+                        previous: dict | None = None):
+    """Pick the best exported skill by validation score, evaluate it once on the practice seed, and copy it to pick.pt.
+    When `previous` (an earlier final.json) already chose the same skill, its practice estimate stands: no second look."""
     best = max(history, key=lambda r: r["success"])
     chosen = skills / best["skill"]
-    estimate = evaluate(skill_policy(chosen), eval_env, episodes, PRACTICE_SEED)
+    if previous and previous.get("chosen") == best["skill"]:
+        estimate = previous["practice_estimate"]
+    else:
+        estimate = evaluate(skill_policy(chosen), eval_env, episodes, PRACTICE_SEED)
     shutil.copy(chosen, skills / "pick.pt")
     final = {"chosen": best["skill"], "iteration": best.get("iteration"), "validation": best, "practice_estimate": estimate,
              "check_skill": check_skill(skills / "pick.pt") or "ok"}
@@ -97,6 +102,7 @@ def main(argv=None) -> int:
     p.add_argument("--eval-episodes", type=int, default=512)
     p.add_argument("--out", type=Path, default=Path("runs"))
     p.add_argument("--select", type=Path, help="evaluate the skills in an existing run directory instead of training")
+    p.add_argument("--resume", type=Path, help="continue a run from its model_N.pt checkpoint, up to --iterations in all")
     args = p.parse_args(argv)
     assert args.val_seed != PRACTICE_SEED, "the practice seed is kept for the final estimate"
 
@@ -114,15 +120,23 @@ def main(argv=None) -> int:
 
     assert args.seed not in (PRACTICE_SEED, args.val_seed), "a training seed must differ from the validation and practice seeds"
     torch.manual_seed(args.seed)
-    out = args.out / f"{args.skill}-seed{args.seed}"
+    out = args.resume.resolve().parent if args.resume else args.out / f"{args.skill}-seed{args.seed}"
     out.mkdir(parents=True, exist_ok=True)
     skills = out / "skills"
     skills.mkdir(exist_ok=True)
 
-    env = PickEnv(args.envs, seed=args.seed)
+    env_seed = args.seed + 1000 if args.resume else args.seed   # a resumed run draws new worlds, not the first run's again
+    env = PickEnv(args.envs, seed=env_seed)
     eval_env = PickEnv(args.eval_episodes, seed=args.val_seed)
     runner = OnPolicyRunner(env, json.loads(json.dumps(CONFIG)), str(out / "log"), device="cuda:0")
-    history, done_iterations, t0 = [], 0, time.time()
+    history, done_iterations, t0, previous = [], 0, time.time(), None
+    if args.resume:
+        runner.load(str(args.resume))
+        done_iterations = int(args.resume.stem.split("_")[-1])   # model_N.pt is named by the cumulative iteration; load() does not restore it
+        runner.current_learning_iteration = done_iterations
+        history = json.loads((out / "eval.json").read_text())
+        previous = json.loads((out / "final.json").read_text()) if (out / "final.json").exists() else None
+        print(f"RESUMED from {args.resume.name} at iteration {done_iterations} with {len(history)} evaluations", flush=True)
     while done_iterations < args.iterations:
         chunk = min(args.eval_every, args.iterations - done_iterations)
         runner.learn(num_learning_iterations=chunk, init_at_random_ep_len=done_iterations == 0)
@@ -137,7 +151,7 @@ def main(argv=None) -> int:
         history.append(result)
         print("EVAL", json.dumps(result), flush=True)
         (out / "eval.json").write_text(json.dumps(history, indent=1))
-    final = choose_and_estimate(skills, [], eval_env, args.eval_episodes, args.val_seed, history)
+    final = choose_and_estimate(skills, [], eval_env, args.eval_episodes, args.val_seed, history, previous)
     (out / "final.json").write_text(json.dumps(final, indent=1))
     return 0
 
