@@ -9,8 +9,16 @@ original file sits beside it in `kdb/documents/`. Open questions for course staf
 | Skill | Selected by | Validation seed 12345 | Practice seed 30000 (512 episodes, once) | Status |
 |---|---|---|---|---|
 | `pick` (`skills/pick.pt`, iteration 700 of `runs/pick-fixhome`, warm-started from seed 0's iteration 575) | best of 9 screens, 600-800 | 79.7% (75.6% when re-run inside the chain) | **76.2%**, 2.8 s to success | installed, `check_skill` ok |
-| `place` (`skills/place.pt`) | chained score on the validation seed | pending | pending | training (`runs/place-seed1`) |
-| Chain, pick then place (512 episodes) | | pending | pending | |
+| `place` (`skills/place.pt`, iteration 575 of `runs/place-seed1`, 600 iterations from scratch) | top 3 of 24 screens re-scored on 2048 episodes of a second validation seed (54321) | 71.9% on seed 12345 (screen); 72.9% chained on seed 54321 (2048 episodes) | see the chain row | installed, `check_skill` ok |
+| Chain, pick then place, with these two skills | | 72.9% (seed 54321, 2048 episodes) | **71.7%** (512 episodes, once): pick reaches the handover on 75.6%, place lands 94.8% of handovers, 1.9 s | `precheck.sh` passes |
+
+Place selection: the 24 screens (every 25 iterations, 512 episodes, seed 12345) put iteration 450 first (72.1%) and 575 second
+(71.9%). Re-scored on 2048 episodes of seed 54321, 575 scores 72.9% (95.9% of handovers placed), 350 71.5% and 450 70.7%, so 575 was
+installed; the run's own built-in practice estimate was for 450 (70.7%) and is not the installed skill's. The chain is capped by pick:
+it hands over on about 75-77% of episodes. Why pick fails (2048 episodes, seed 54321, 78.2% success): dropped during the lift 9.7%,
+cube more than 1 m away 4.5%, knocked away before being held 3.2%, holding began too late 3.2%, held then lost before lifting 1.2%.
+About 15 of the 22 points are the cube leaving the jaws, which points at the squeeze from the sourced 126.6 N (an environment and
+force question, open for staff) more than at training.
 
 Pick start pose (since 2 Dec): [0, 18.86, 33.09, 0, 38.05, 0] deg, tool vertical to 0.000 deg. The 512-episode numbers carry
 about 1.8 points of standard error, and the same skill on the same seed varies by a point or two between runs (GPU contacts
