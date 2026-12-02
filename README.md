@@ -1,5 +1,89 @@
 # AR4 digital twin
 
+## Submission status
+
+This section describes this submission. The course's own README follows it, unchanged, from
+[the course text](#course-readme). Details, numbers and every source decision are in [NOTES.md](NOTES.md).
+
+### What is implemented
+
+| Stage | Where | How to run |
+|---|---|---|
+| kDB, every value cited or a formula over cited values | `kdb/` | `cd starter && uv run twin --kdb ../kdb --repo .. ingest <document>`, then the derive commands (`links`, `dh-offsets`, `limits`, `effort-limits`, `link-dims`, `gripper-derive`); checked by `docker/run.sh okf-validate kdb` and `okf-ground kdb` |
+| The agent (Pydantic AI) that writes the kDB and drives FreeCAD | `starter/twinagent/` | as above; `twin cad links/<link>.md`, `twin cad-gripper base\|jaw1\|jaw2` |
+| Parametric FreeCAD links and meshes, the assembly | `cad/*.FCStd`, `cad/*.stl`, `cad/ar4.FCStd` (`starter/twinagent/assemble.py`) | `docker/run.sh twin-guisave`, `docker/run.sh twin-sync` |
+| Gripper documents (checked by us; the grader does not) | `cad/gripper/` | `docker/run.sh twin-sync cad/gripper` |
+| Newton twin | `twin/build.py` | `docker/run.sh twin-check twin/build.py` |
+| PDDL task, as in the pipeline guide, and the plan | `pddl/domain.pddl`, `pddl/problem.pddl`, `pickplace/plan.py` (parsed with `pddl` 0.5.1, planned by search) | `tests/test_plan_judge.py` |
+| Predicates on Newton state | `pickplace/predicates.py`, read through `pickplace/state.py` | used by the environments, the executor and the judge |
+| Vectorized environments | `pickplace/sim.py`, `env.py` (pick), `place_env.py` (place: IK grid `place_grid.py`, handover bank `handover_bank.py`) | used by training |
+| PPO training (rsl_rl 5.5.1), checkpoint selection | `pickplace/train.py`, `pickplace/rescore.py` | `TWIN_IMAGE=ar4-train scripts/run-gpu.sh python -m pickplace.train pick` (or `place`) |
+| Skills | `skills/pick.pt`, `skills/place.pt` | `check_skill` in `scripts/precheck.sh` |
+| Plan executor (refuses an action whose precondition is false, logs the state every step) | `pickplace/executor.py` | through `pickplace/chain.py` |
+| Judge (decides each episode from the log alone) | `pickplace/judge.py` | `python -m pickplace.judge <saved log>` |
+| Chained evaluation | `pickplace/chain.py` | `evaluate_chain(..., log_path=...)` |
+| Diagnostics and videos | `pickplace/pick_failures.py`, `pickplace/watch.py`, `media/` | `python -m pickplace.watch --video media/chain.mp4` |
+| All five grader pre-checks, plus the gripper documents | `scripts/precheck.sh` | `scripts/precheck.sh` (exits non-zero on any error) |
+
+The training image is `docker/Dockerfile.train` (the course image plus torch, rsl_rl, pddl and the viewer's packages);
+`scripts/run-gpu.sh` is `docker/run.sh` with `--gpus all`.
+
+### Results
+
+- **71.7% chained on the practice seed** (512 episodes, used once for the installed pair); about 72-74% on 2048 episodes
+  of a second validation seed (73.0% with the executor and judge). The pipeline guide's reference chain is 63%. Runs of
+  the same skills on the same episodes differ by 2-3 points (GPU contacts are not deterministic).
+- Installed: **pick** is iteration 700 of `runs/pick-fixhome`, **place** iteration 575 of `runs/place-seed1`, chosen by
+  chained score. Pick hands over in about 75-78% of episodes; place lands about 95% of handovers. A later pick that
+  screened higher on its own chained at 54-58% with place 575 (place does not transfer to its grasps), so it was not used.
+- Main failure causes (share of all episodes): `holding` lapsing while the cube is still lifted, about 10% (penetration
+  over the 2 mm bound 6.4%, cube off the jaw faces 3.3%; the lapses come with a tilted grasp); cube dropped 6%; cube
+  ejected beyond 1 m 6%; cube knocked away before the grasp 3%; place timing out on about 5% of handovers.
+
+### Shortcuts
+
+- **Links are placeholder tubes**: every link is the one citable cross-section (the J4 shaft tube, 1 in OD, 0.035 in
+  wall), as long as its DH offset; links with no offset and the base are short stubs; link-1 is cut back 6 mm so it
+  clears the table. Real link shapes are not modeled.
+- **No motor, gearbox or base bodies**: the arm is about **0.15 kg against the manual's 12.25 kg** (gripper 0.118 kg
+  more). The effort limits are the real motors', so the twin is far lighter for its torques than the real arm.
+- **Simplified gripper**: three boxes; each simulated jaw is half the measured part's thickness, both jaws use jaw 1's
+  size, and the closed jaws are **2 mm apart** (a placeholder typed in `twin/build.py`). The gripper's mounting at link
+  6's flange is an assumption. The gripper documents in `cad/gripper/` carry the measured sizes.
+- **Gripper stroke** is the driver's **14 mm** per-jaw travel, which the README allows only for force and speed; the
+  STEP parts carry no assembly pose to measure a stroke from.
+- **Jaw force is the servo's stall figure, 126.6 N**, with the pinion as the lever and a 1:1 servo-to-pinion drive
+  assumed. Under it the `holding` predicate's 2 mm penetration bound lapses in about 6% of episodes while the cube is
+  still held.
+- **Derived copies of sources**: straightened copies of the J1, J4, J5 and J6 motor datasheets (rotated pages) and
+  OCR'd copies of J2 and J3 (text drawn as outlines), cited in place of the originals, which sit beside them.
+- **Product and material pages as datasheets**: the aluminum 6061-T6 density is from a material-property page saved as
+  PDF; the PETG density from a filament seller's technical data sheet; the servo's torque and speed from the maker's
+  product specification. The aluminum alloy itself is a choice (the manual says only "aluminum"); PETG's 50% infill is
+  not modeled (solid parts, so its mass is an upper bound).
+- **J5's part number does not match the manual**: the datasheet ingested is the one Stepperonline's AR4 package lists
+  (`17E19S1684MB4-200RS-AR4`), not the manual's `17LS19-1684E-200G-AR4`.
+- **J5's effort limit has no efficiency factor** (a lead screw has no rated efficiency), so it is an upper bound; the
+  other motor-bound limits use holding torque, a standstill figure that overstates torque at speed.
+- **Chosen or derived values**: d6 = 41 mm from the DH workbook where the manual's image shows 36.25; the DH theta
+  offsets derived from the workbook's example pose; joint limits parsed from the workbook's range strings in code.
+- **The CAD assembly does not articulate** (rigid copies at q = 0, which is all `twin-sync` checks).
+
+### Not implemented
+
+- The live browser viewer (`watch.py --live` with ViewerViser); videos are recorded instead.
+- Real link shapes, and motor, gearbox and base bodies (masses not stated in the allowed documents).
+- An articulated CAD assembly.
+- The scripted controller's numbers in NOTES.md predate an IK fix and have not been re-measured (marked there).
+
+### How it was built
+
+The kDB and the CAD documents were made by this project's own Pydantic AI agent (`starter/twinagent/`), running on
+DeepSeek through OpenRouter (`starter/kdb.toml`); no kDB page or CAD document was edited by hand. Where a value could
+not be read reliably by a model, the agent's code derives it as a formula over cited values (see NOTES.md).
+
+<a id="course-readme"></a>
+
 You build a simulation twin of the Annin Robotics AR4 arm using only its documents. Your agent
 reads the manual, datasheets and Annin's spreadsheets into a kDB (Knowledge DB). Every number in
 the kDB cites the sentence or spreadsheet cell that states it. Your agent then uses those numbers

@@ -40,7 +40,7 @@ from .train import skill_policy              # noqa: E402
 SPACING = 4.0                                 # m between the played-back worlds, so a camera sees only its own
 CAMERA = (0.85, -0.78, 0.62)                  # m: front right, above the table, far enough back for the raised arm
 LOOK_AT = (0.20, 0.05, 0.14)                  # m: between the arm's base, the cube's area and the box
-REASONS = {1: "pick timed out", 2: "place timed out", 3: "cube out of range", 4: "non-finite"}
+REASONS = {2: "timed out", 3: "cube out of range", 4: "non-finite", 5: "precondition refused"}   # executor.py's codes
 
 
 class Recorder:
@@ -75,7 +75,7 @@ def choose(rec: Recorder, failures: bool, successes: bool = False, count: int = 
         return want[:count]
     if not failures:
         return list(range(count))
-    pick_failed = (outcome == 2) & (rec.phase[-1] == 0)
+    pick_failed = (outcome >= 2) & (rec.phase[-1] == 0)            # executor.py's codes: 2 and up are stops
     want = (pick_failed & (rec.dropped.cpu() | rec.ejected.cpu())).nonzero().flatten().tolist()
     if len(want) < count:
         print(f"only {len(want)} drop or ejection worlds among {len(outcome)}; use a larger --scan")
@@ -97,9 +97,10 @@ def label(rec: Recorder, world: int, t: int) -> tuple[str, tuple[int, int, int]]
     secs = (t - since + 1) * DT
     if outcome == 1:
         return f"world {world}  SUCCESS: cube placed  ({secs:.2f} s in place)", (120, 255, 120)
-    if outcome == 2:
+    if outcome >= 2:
         extra = "  (dropped after lifting)" if bool(rec.dropped[world]) else "  (ejected)" if bool(rec.ejected[world]) else ""
-        return f"world {world}  FAILURE: {REASONS.get(reason, '?')}{extra}", (255, 110, 110)
+        what = ("pick " if phase == 0 else "place ") + REASONS.get(reason, "?") if reason == 2 else REASONS.get(reason, "?")
+        return f"world {world}  FAILURE: {what}{extra}", (255, 110, 110)
     return f"world {world}  {'pick' if phase == 0 else 'place (after the handover)'}  {secs:.2f} s", (255, 255, 255)
 
 
