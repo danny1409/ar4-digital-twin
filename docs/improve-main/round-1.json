@@ -1,0 +1,39 @@
+{
+ "round": 1,
+ "started": "2026-12-02T13:51:41",
+ "findings": [
+  {
+   "id": "F1",
+   "source": "sanity",
+   "rule": "mass.gap",
+   "where": "twin/build.py (all bodies)",
+   "message": "the twin weighs 0.269 kg; the manual states 12.25 kg (/documents/AR4-MK4-Robot-Manul-1.1.pdf p360: \"Robot weight (aluminum) \u2013 27lbs (12.25kg)\")",
+   "evidence": "{\"base\": 0.00468, \"link-1\": 0.03144, \"link-2\": 0.05631, \"link-3\": 0.00469, \"link-4\": 0.04108, \"link-5\": 0.00468, \"link-6\": 0.00755, \"gripper_base\": 0.07604, \"jaw1\": 0.02107, \"jaw2\": 0.02107}"
+  }
+ ],
+ "credit_left_usd": 9.857139914,
+ "fixes": [
+  {
+   "finding_id": "F1",
+   "status": "not_fixable",
+   "action": "Nothing. No kDB page exists for twin/build.py, and none of the source documents in kdb/documents/ gives per-body masses (the AR4 manual only states total robot weight 12.25 kg on p360; the aluminum datasheet gives density only, not body geometry/mass, and the step-calculation workbook, driver CSV and gripper-measurements CSV carry no masses). A reingest of the manual would only re-cite the same 12.25 kg total, and neither derive nor a CAD rebuild can produce masses because the kDB pages hold no mass values to rebuild from.",
+   "reason": "The twin's 0.269 kg (sum of the ten per-body masses) is compared against the manual's total robot weight of 12.25 kg, which includes motors, gearboxes, fasteners and all hardware that no allowed document lists. Closing a 45x gap requires each body's mass or volume, i.e., a source giving part bodies and their masses/volumes (e.g., per-link CAD solids with material assignment, or a bill of materials / component weight list). No allowed source provides it, so this finding cannot be fixed from the allowed sources."
+  }
+ ],
+ "usage": {
+  "requests": 3,
+  "input_tokens": 6311,
+  "output_tokens": 802
+ },
+ "after": [
+  {
+   "id": "F1",
+   "source": "sanity",
+   "rule": "mass.gap",
+   "where": "twin/build.py (all bodies)",
+   "message": "the twin weighs 0.269 kg; the manual states 12.25 kg (/documents/AR4-MK4-Robot-Manul-1.1.pdf p360: \"Robot weight (aluminum) \u2013 27lbs (12.25kg)\")"
+  }
+ ],
+ "resolved": [],
+ "result": "0 of 1 findings resolved, 1 remain"
+}

@@ -1,0 +1,39 @@
+{
+ "round": 2,
+ "started": "2026-12-02T13:45:11",
+ "findings": [
+  {
+   "id": "F1",
+   "source": "sanity",
+   "rule": "mass.gap",
+   "where": "twin/build.py (all bodies)",
+   "message": "the twin weighs 0.268 kg; the manual states 12.25 kg (/documents/AR4-MK4-Robot-Manul-1.1.pdf p360: \"Robot weight (aluminum) \u2013 27lbs (12.25kg)\")",
+   "evidence": "{\"base\": 0.00468, \"link-1\": 0.03144, \"link-2\": 0.05619, \"link-3\": 0.00469, \"link-4\": 0.04108, \"link-5\": 0.00468, \"link-6\": 0.00755, \"gripper_base\": 0.07604, \"jaw1\": 0.02107, \"jaw2\": 0.02107}"
+  }
+ ],
+ "credit_left_usd": 9.85774907,
+ "fixes": [
+  {
+   "finding_id": "F1",
+   "status": "not_fixable",
+   "action": "nothing",
+   "reason": "The twin's mass is the sum of the per-body masses listed in the evidence (base, link-1..6, gripper base, jaw1, jaw2). There is no tool that can change a body's mass, and I may not type a number into the kDB; a value can only come from re-reading its source, a derive command over cited values, or a CAD rebuild from the kDB. The manual (p360) only states a total robot weight of 12.25 kg, with no per-body mass breakdown, so reingest of that page cannot supply the individual body masses. Reconciling 0.268 kg against 12.25 kg would require a source document that gives per-body masses or a mass budget (e.g. a BOM/parts list with masses, or material densities plus reliable part volumes). No such allowed document exists, so this cannot be fixed from the permitted sources."
+  }
+ ],
+ "usage": {
+  "requests": 1,
+  "input_tokens": 1692,
+  "output_tokens": 831
+ },
+ "after": [
+  {
+   "id": "F1",
+   "source": "sanity",
+   "rule": "mass.gap",
+   "where": "twin/build.py (all bodies)",
+   "message": "the twin weighs 0.268 kg; the manual states 12.25 kg (/documents/AR4-MK4-Robot-Manul-1.1.pdf p360: \"Robot weight (aluminum) \u2013 27lbs (12.25kg)\")"
+  }
+ ],
+ "resolved": [],
+ "result": "0 of 1 findings resolved, 1 remain"
+}

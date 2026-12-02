@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 import tomllib
 from pathlib import Path
@@ -33,6 +34,10 @@ def main(argv: list[str] | None = None) -> int:
     i.add_argument("--cells", help="spreadsheet ranges to read, such as Sheet1!A4:A9,Sheet1!A12:E18 (default: every cell)")
     c = sub.add_parser("cad", help="model one link in FreeCAD from its kDB page")
     c.add_argument("link", help="the Link page, such as links/link-2.md")
+    im = sub.add_parser("improve", help="the self-improvement loop: check findings go to the agent, which fixes them")
+    im.add_argument("--rounds", type=int, default=3)
+    im.add_argument("--min-credit", type=float, default=0.5, help="stop when the OpenRouter key has less USD left")
+    im.add_argument("--findings-only", action="store_true", help="gather and print the findings; change nothing")
     cg = sub.add_parser("cad-gripper", help="model one gripper part in FreeCAD from the Gripper page, into cad/gripper/")
     cg.add_argument("part", choices=["base", "jaw1", "jaw2"])
     lk = sub.add_parser("links", help="write the Link pages and connect each joint to its parent and child")
@@ -80,7 +85,19 @@ def main(argv: list[str] | None = None) -> int:
             for rel in dh.derive_theta_offsets(args.kdb):
                 print(rel)
             return 0
+        if args.cmd == "improve" and args.findings_only:  # the checks alone: needs no model
+            from . import improve
+
+            for f in improve.gather(args.repo.resolve(), args.kdb.resolve()):
+                print(json.dumps(f.model_dump()))
+            return 0
         cfg = config.load(args.config)
+        if args.cmd == "improve":
+            from . import improve
+
+            for r in improve.improve(args.repo.resolve(), args.kdb.resolve(), args.config.resolve(), args.rounds, args.min_credit):
+                print(f"round {r['round']}: {r['result']}")
+            return 0
         if args.cmd == "ingest":
             page_list = pages.parse_pages(args.pages) if args.pages else None
             cell_ranges = pages.parse_cells(args.cells) if args.cells else None
