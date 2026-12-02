@@ -329,8 +329,9 @@ def improve(repo: Path, kdb: Path, config_path: Path, rounds: int = 3, min_credi
             run = agent.run_sync(prompt, deps=Deps(repo=repo, kdb=kdb, config_path=config_path),
                                  usage_limits=UsageLimits(request_limit=request_limit))
             record["fixes"] = [f.model_dump() for f in run.output.fixes]
-            usage = run.usage()
-            record["usage"] = {"requests": usage.requests, "input_tokens": usage.input_tokens, "output_tokens": usage.output_tokens}
+            usage = run.usage() if callable(run.usage) else run.usage          # a method or a property, by version
+            record["usage"] = {k: getattr(usage, k, None) for k in ("requests", "input_tokens", "output_tokens")}
+            (logs / f"round-{r}.json").write_text(json.dumps(record, indent=1, default=str))   # kept even if the re-check fails
             after = gather(repo, kdb)
             gone = {f.key() for f in findings} - {f.key() for f in after}
             record["after"] = [f.model_dump(exclude={"evidence"}) for f in after]
