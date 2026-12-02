@@ -18,6 +18,7 @@ from pathlib import Path
 
 from twin_tools.task import PRACTICE_SEED
 
+from .chain import evaluate_chain
 from .env import PickEnv
 from .train import DEFAULT_VAL_SEED, chain_scorer, skill_policy
 
@@ -31,7 +32,12 @@ def main(argv=None) -> int:
     p.add_argument("--episodes", type=int, default=2048)
     p.add_argument("--pick", type=Path, default=Path("skills/pick.pt"))
     p.add_argument("--skill", default="place")
+    p.add_argument("--vary", choices=["place", "pick"], default="place",
+                   help="pick: the run holds pick checkpoints, each chained with the fixed place skill --place")
+    p.add_argument("--place", type=Path, default=Path("skills/place.pt"))
     args = p.parse_args(argv)
+    if args.vary == "pick":
+        args.skill = "pick"
     assert args.seed not in (PRACTICE_SEED, DEFAULT_VAL_SEED), "use a seed that is neither the screening seed nor the practice seed"
     skills = args.run / "skills"
     history = json.loads((args.run / "eval.json").read_text())
@@ -40,10 +46,12 @@ def main(argv=None) -> int:
     print("screened (validation seed %d, 512 episodes), best first:" % DEFAULT_VAL_SEED,
           [(r["iteration"], round(r["success"], 3)) for r in ranked[:8]], flush=True)
     env = PickEnv(args.episodes, seed=args.seed)
-    score = chain_scorer(args.pick)
     results = []
     for name in names:
-        r = score(skill_policy(skills / name), env, args.episodes, args.seed)
+        if args.vary == "pick":                          # this checkpoint is the pick skill; place is fixed
+            r = evaluate_chain(skill_policy(skills / name), skill_policy(args.place), env, args.episodes, args.seed)
+        else:
+            r = chain_scorer(args.pick)(skill_policy(skills / name), env, args.episodes, args.seed)
         results.append(r | {"skill": name})
         print("RESCORE", json.dumps({k: results[-1][k] for k in ("skill", "chained", "pick", "place_given_handover", "seconds_place", "failures")}),
               flush=True)

@@ -25,6 +25,7 @@ from .env import EPISODE_STEPS, HOLD_STEPS, LIFT_HEIGHT, MAX_CUBE_RANGE, PickEnv
 from .train import skill_policy
 from twin_tools.task import TABLE_Z
 
+PHYSICAL_DROP = 0.01      # m: the cube's lowest point within this of the table at the end counts as physically dropped
 REASONS = ("non_finite", "out_of_range", "never_held_displaced", "never_held_untouched", "too_slow", "dropped_in_lift", "lost_before_lift")
 
 
@@ -44,11 +45,29 @@ def classify(policy, env: PickEnv, episodes: int, seed: int) -> dict:
     out_of_range = torch.zeros(n, dtype=torch.bool, device=dev)
     non_finite = torch.zeros(n, dtype=torch.bool, device=dev)
     alive = torch.ones(n, dtype=torch.bool, device=dev)
+    end_height = torch.zeros(n, device=dev)                              # the cube's lowest point above the table at the last step
+    lapsed_steps = torch.zeros(n, device=dev)                            # steps held-before, lifted off the table, and not `holding`
+    violated = {k: torch.zeros(n, device=dev) for k in ("penetration", "gap", "off_face", "below_lift_height")}
+    lapse_pen, lapse_mask = [], []                                       # per step: the larger jaw penetration, and which worlds lapsed
     for _ in range(EPISODE_STEPS):
         a, v, pred, finite, _ = env.advance(policy(obs))
         env.last_action = a
         env.hold_count = torch.where(pred["holding"], env.hold_count + 1, torch.zeros_like(env.hold_count))
-        lowest = P.lowest_point(v["cube_pos"], P.quat_to_matrix(v["cube_quat"]))
+        Rc = P.quat_to_matrix(v["cube_quat"])
+        lowest = P.lowest_point(v["cube_pos"], Rc)
+        # the conditions `holding` is made of, per jaw (gap < 0 is penetration)
+        g1, over1 = P._jaw_terms(v["cube_pos"], Rc, v["jaw1_pos"], P.quat_to_matrix(v["jaw1_quat"]), env.view.half, -1.0)
+        g2, over2 = P._jaw_terms(v["cube_pos"], Rc, v["jaw2_pos"], P.quat_to_matrix(v["jaw2_quat"]), env.view.half, +1.0)
+        height = lowest - TABLE_Z
+        end_height = torch.where(alive, height, end_height)
+        lapsed = alive & ever_held & ~pred["holding"] & (height > PHYSICAL_DROP)
+        lapsed_steps += lapsed.float()
+        violated["penetration"] += (lapsed & ((g1 < -P.PENETRATION) | (g2 < -P.PENETRATION))).float()
+        violated["gap"] += (lapsed & ((g1 > P.CONTACT_GAP) | (g2 > P.CONTACT_GAP))).float()
+        violated["off_face"] += (lapsed & ~(over1 & over2)).float()
+        violated["below_lift_height"] += (lapsed & (height < P.LIFTED)).float()
+        lapse_pen.append(torch.clamp(-torch.minimum(g1, g2), min=0.0))
+        lapse_mask.append(lapsed)
         disp = (v["cube_pos"][:, :2] - start_xy).norm(dim=-1)
         moved_before_hold = torch.where(alive & ~ever_held, torch.maximum(moved_before_hold, disp), moved_before_hold)
         ever_held |= alive & pred["holding"]
@@ -73,8 +92,31 @@ def classify(policy, env: PickEnv, episodes: int, seed: int) -> dict:
     reason[failed & out_of_range] = code["out_of_range"]
     reason[failed & non_finite] = code["non_finite"]
     counts = {name: int((reason[sel] == i).sum()) for name, i in code.items()}
+
+    # dropped_in_lift and too_slow, split: physically on the table again, or still lifted with the `holding` predicate lapsing
+    pen = torch.stack(lapse_pen)                                         # (steps, n)
+    mask = torch.stack(lapse_mask)
+    split = {}
+    for name in ("dropped_in_lift", "too_slow", "lost_before_lift"):
+        w = (reason == code[name]) & (torch.arange(n, device=dev) < episodes)
+        dropped = w & (end_height <= PHYSICAL_DROP)
+        lapsing = w & ~dropped
+        entry = {"episodes": int(w.sum()), "physically_dropped": int(dropped.sum()), "still_lifted_predicate_lapsing": int(lapsing.sum())}
+        if lapsing.any():
+            names = list(violated)
+            steps = torch.stack([violated[k][lapsing] for k in names], dim=-1)          # (worlds, 4)
+            main = steps.argmax(-1)
+            entry["most_often_failed_condition"] = {k: int((main == i).sum()) for i, k in enumerate(names)}
+            total = lapsed_steps[lapsing].sum().clamp(min=1)
+            entry["share_of_lapsed_steps_violating"] = {k: round(float(steps[:, i].sum() / total), 3) for i, k in enumerate(names)}
+            vals = pen[:, lapsing][mask[:, lapsing]] * 1000
+            if len(vals):
+                entry["penetration_mm_when_lapsed"] = {"median": round(float(vals.median()), 2), "p90": round(float(vals.quantile(0.9)), 2),
+                                                       "share_over_2mm": round(float((vals > 2.0).float().mean()), 3)}
+        split[name] = entry
     return {"episodes": episodes, "seed": seed, "success": float(success[sel].float().mean()),
-            "failures": counts, "failure_share_of_episodes": {k: round(c / episodes, 4) for k, c in counts.items()}}
+            "failures": counts, "failure_share_of_episodes": {k: round(c / episodes, 4) for k, c in counts.items()},
+            "held_then_failed_split": split}
 
 
 def main(argv=None) -> int:

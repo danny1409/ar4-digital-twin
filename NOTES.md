@@ -15,10 +15,18 @@ original file sits beside it in `kdb/documents/`. Open questions for course staf
 Place selection: the 24 screens (every 25 iterations, 512 episodes, seed 12345) put iteration 450 first (72.1%) and 575 second
 (71.9%). Re-scored on 2048 episodes of seed 54321, 575 scores 72.9% (95.9% of handovers placed), 350 71.5% and 450 70.7%, so 575 was
 installed; the run's own built-in practice estimate was for 450 (70.7%) and is not the installed skill's. The chain is capped by pick:
-it hands over on about 75-77% of episodes. Why pick fails (2048 episodes, seed 54321, 78.2% success): dropped during the lift 9.7%,
-cube more than 1 m away 4.5%, knocked away before being held 3.2%, holding began too late 3.2%, held then lost before lifting 1.2%.
-About 15 of the 22 points are the cube leaving the jaws, which points at the squeeze from the sourced 126.6 N (an environment and
-force question, open for staff) more than at training.
+it hands over on about 75-77% of episodes. The same skill on the same 2048 episodes (seed 54321) scored 78.2% in one run and 75.1% in
+the next, because GPU contacts are not deterministic; read the shares below, not the counts.
+
+Why pick fails (the 75.1% run): cube more than 1 m away 5.9%, held then failed 15.7% (321 episodes), knocked away before being held
+3.3%. Of the 321 that were held and then failed (`pickplace/pick_failures.py`): 121 (38%) ended physically on the table (within
+1 cm), and 200 (62%) were still lifted with the `holding` predicate lapsing. Of those 200, penetration over the predicate's 2 mm was
+the condition failing most often in 132 (66%; median penetration 1.5 mm at a lapse for the dropped-in-lift ones, 2.6 mm and 97%
+over 2 mm for the 73 holding-too-late ones), the cube's centre off the jaw faces in 68 (34%), and the gap almost never. So about
+a third of the held-then-failed episodes (6.4% of all episodes) are the `holding` predicate's 2 mm penetration bound being exceeded
+under the sourced 126.6 N while the cube is still in the gripper: that is the question for staff (what penetration does the course's
+`holding` allow?), and training cannot remove it. The physical drops, the cubes ejected beyond 1 m and the slips along the jaws are a
+different, partly trainable problem; a second pick run (below) tests how much.
 
 Pick start pose (since 2 Dec): [0, 18.86, 33.09, 0, 38.05, 0] deg, tool vertical to 0.000 deg. The 512-episode numbers carry
 about 1.8 points of standard error, and the same skill on the same seed varies by a point or two between runs (GPU contacts

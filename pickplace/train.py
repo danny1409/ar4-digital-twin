@@ -88,17 +88,19 @@ def chain_scorer(pick_skill: Path):
 
 
 def choose_and_estimate(skills: Path, names: list[str], eval_env: PickEnv, episodes: int, val_seed: int, history: list[dict],
-                        previous: dict | None = None, name: str = "pick", score=evaluate):
+                        previous: dict | None = None, name: str = "pick", score=evaluate, estimate: bool = True):
     """Pick the best exported skill by validation score, evaluate it once on the practice seed, and copy it to <name>.pt.
     When `previous` (an earlier final.json) already chose the same skill, its practice estimate stands: no second look."""
     best = max(history, key=lambda r: r["success"])
     chosen = skills / best["skill"]
-    if previous and previous.get("chosen") == best["skill"]:
-        estimate = previous["practice_estimate"]
+    if not estimate:                                   # the practice seed is kept for a later, final choice (e.g. a chained one)
+        practice = None
+    elif previous and previous.get("chosen") == best["skill"]:
+        practice = previous["practice_estimate"]
     else:
-        estimate = score(skill_policy(chosen), eval_env, episodes, PRACTICE_SEED)
+        practice = score(skill_policy(chosen), eval_env, episodes, PRACTICE_SEED)
     shutil.copy(chosen, skills / f"{name}.pt")
-    final = {"chosen": best["skill"], "iteration": best.get("iteration"), "validation": best, "practice_estimate": estimate,
+    final = {"chosen": best["skill"], "iteration": best.get("iteration"), "validation": best, "practice_estimate": practice,
              "check_skill": check_skill(skills / f"{name}.pt") or "ok"}
     print("CHOSEN", json.dumps(final), flush=True)
     return final
@@ -116,6 +118,7 @@ def main(argv=None) -> int:
     p.add_argument("--eval-episodes", type=int, default=512)
     p.add_argument("--out", type=Path, default=Path("runs"))
     p.add_argument("--select", type=Path, help="evaluate the skills in an existing run directory instead of training")
+    p.add_argument("--no-estimate", action="store_true", help="do not spend the practice seed on this run's own winner")
     p.add_argument("--resume", type=Path, help="continue a run from its model_N.pt checkpoint, up to --iterations in all")
     args = p.parse_args(argv)
     assert args.val_seed != PRACTICE_SEED, "the practice seed is kept for the final estimate"
@@ -167,7 +170,8 @@ def main(argv=None) -> int:
         history.append(result)
         print("EVAL", json.dumps(result), flush=True)
         (out / "eval.json").write_text(json.dumps(history, indent=1))
-    final = choose_and_estimate(skills, [], eval_env, args.eval_episodes, args.val_seed, history, previous, name=args.skill, score=score)
+    final = choose_and_estimate(skills, [], eval_env, args.eval_episodes, args.val_seed, history, previous, name=args.skill, score=score,
+                                estimate=not args.no_estimate)
     (out / "final.json").write_text(json.dumps(final, indent=1))
     return 0
 
