@@ -78,8 +78,41 @@ class Arm:
                 lam = max(lam * 0.5, 1e-6)
             else:                                                 # one that does not: damp harder and retry
                 lam = min(lam * 4.0, 10.0)
-        err = self.pose_error(q, target)
-        return q, bool(np.linalg.norm(err[:3]) < 2e-3 and np.linalg.norm(err[3:]) < 2e-2)
+        return q, self.reached(q, target)
+
+    def reached(self, q, target: np.ndarray) -> bool:
+        """The pose is at the target: under 1 mm and under 0.5 degrees of true rotation, measured from the trace of
+        R_target R_fk^T, which (unlike a sine of the angle) is not fooled by a half turn."""
+        cur = self.fk(q)
+        R = target[:3, :3] @ cur[:3, :3].T
+        angle = np.degrees(np.arccos(np.clip((np.trace(R) - 1.0) / 2.0, -1.0, 1.0)))
+        return bool(np.linalg.norm(target[:3, 3] - cur[:3, 3]) < 1e-3 and angle < 0.5)
+
+    def tilt(self, q) -> float:
+        """Degrees between the grasp frame's z axis and straight down."""
+        return float(np.degrees(np.arccos(np.clip(-self.fk(q)[2, 2], -1.0, 1.0))))
+
+
+def home_pose(arm: Arm) -> np.ndarray:
+    """The pick start: the grasp frame pointing straight down, 0.20 m above the table at (0.30, 0), solved once.
+    Of the solutions found, the one nearest a reference elbow-up configuration, and it must be under 1 degree from vertical."""
+    reference = np.radians([0, 17, 50, 0, -25, 0])
+    rng = np.random.default_rng(0)
+    found = []
+    for attempt in range(400):
+        seed = reference if attempt == 0 else np.clip(reference + rng.normal(0, 0.8, 6), arm.lower, arm.upper)
+        # the jaws are symmetric under a half turn about the tool axis, and J6 reaches one of the two yaws, not both
+        target = down_pose(0.30, 0.0, 0.20, yaw=0.0 if attempt % 2 == 0 else np.pi)
+        q, ok = arm.ik(target, seed, iterations=200)
+        if ok:
+            found.append(q)
+            if len(found) == 8:
+                break
+    if not found:
+        raise RuntimeError("no IK solution for the pick start pose")
+    q = min(found, key=lambda s: float(np.abs(s - reference).sum()))
+    assert arm.tilt(q) < 1.0, f"the pick start is {arm.tilt(q):.1f} degrees from straight down"
+    return q
 
 
 def down_pose(x: float, y: float, z: float, yaw: float = 0.0) -> np.ndarray:

@@ -21,7 +21,7 @@ from twin_tools.skill import CONTROL_HZ
 from twin_tools.task import ACTION_TIMEOUT_S, HOLD_S, TABLE_Z, sample_placements
 
 from . import predicates as P
-from .kin import Arm, down_pose
+from .kin import Arm, down_pose, home_pose  # noqa: F401  (home_pose is used here and re-exported)
 from .overlap import MAX_DRAWS, Overlap
 from .sim import Sim
 from .state import View, reset
@@ -35,15 +35,6 @@ EPISODE_STEPS = int(round(ACTION_TIMEOUT_S * CONTROL_HZ))
 SETTLE_STEPS = 20         # place: 0.4 s, the jaws close weightless for the first 10 steps, then gravity is on for 10
 PICK_WEIGHTS = {"reaching": 1.0, "lifted": 15.0, "holding": 20.0, "action_rate": -1e-4, "joint_vel": -1e-4}
 WEIGHTS = PICK_WEIGHTS
-
-
-def home_pose(arm: Arm) -> np.ndarray:
-    """The pick start: the grasp frame pointing down, 0.20 m above the table at (0.30, 0), solved once."""
-    for q0 in (np.radians([0, 17, 50, 0, -25, 0]), np.zeros(6)):
-        q, ok = arm.ik(down_pose(0.30, 0.0, 0.20), q0, iterations=300)
-        if ok:
-            return q
-    raise RuntimeError("no IK solution for the pick start pose")
 
 
 class PickEnv(VecEnv):
