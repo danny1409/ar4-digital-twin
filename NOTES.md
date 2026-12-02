@@ -203,6 +203,25 @@ so it is the optimistic one. Unlike the guide's reference runs, this one had not
 (it was still improving), so training longer, or a second seed, is the next thing to try. `skills/pick.pt` is that
 checkpoint, and `check_skill` accepts it. No start ran out of overlap redraws (the test is in `overlap.py`).
 
+### Correction: the pick start pose, and the retrained skill
+
+The run above started every episode from [0, 17, 50.6, 0, -25.6, 0] deg, which `home_pose()` returned as "the grasp frame
+pointing down at (0.30, 0, 0.20)". It was not: the tool was 48 degrees off vertical. The IK's rotation error was the
+sine of the rotation angle, which is zero at a half turn, so a pose exactly 180 degrees from the target counted as
+converged. `kin.py` now uses the axis-angle error, `ik` reports success only within 1 mm and 0.5 degrees of true
+rotation, and `home_pose()` asserts under 1 degree of tilt (`tests/test_kin.py`). FK itself was right: it matches the
+Newton bodies to 0.000 mm and 0.06 degrees over 50 random joint vectors. The corrected start is
+[0, 18.86, 33.09, 0, 38.05, 0] deg (yaw pi: yaw 0 would need J6 near -180 degrees, outside its limit, and the jaws are
+symmetric under a half turn).
+
+The seed-0 skill (575 of 600 iterations, 76.4% on the practice seed from the old start) scored 67.6% on the validation
+seed from the corrected start, so it was retrained: warm-started from that checkpoint, 225 more iterations in
+`runs/pick-fixhome`, validation every 25 iterations on seed 12345: 600: 67.8%, 625: 71.5%, 650: 75.0%, 675: 72.3%,
+700: 79.7%, 725: 75.8%, 750: 76.4%, 775: 74.6%, 800: 75.2%. The best by that score is iteration 700 (79.7%); evaluated
+once on the practice seed 30000 (512 episodes) it gives **76.2%** with 2.8 s to success. `skills/pick.pt` is that
+checkpoint and `check_skill` accepts it. The 57.8% and 76.4% figures above are from the wrong start and should not be
+quoted. The scripted pick-and-place rates earlier in this file were also solved with the old IK.
+
 ## cad/ar4.FCStd
 
 `starter/twinagent/assemble.py` builds it in the container: each link is a rigid copy of its
