@@ -25,7 +25,9 @@ from rsl_rl.runners import OnPolicyRunner
 from twin_tools.skill import check_skill, load_skill
 from twin_tools.task import PRACTICE_SEED
 
+from .chain import evaluate_chain
 from .env import EPISODE_STEPS, PickEnv
+from .place_env import PlaceEnv
 
 DEFAULT_VAL_SEED = 12345
 
@@ -74,26 +76,38 @@ def evaluate(policy, env: PickEnv, episodes: int, seed: int) -> dict:
             "seconds_to_success": float(steps[:episodes][won].float().mean() / 50) if won.any() else None}
 
 
+def chain_scorer(pick_skill: Path):
+    """The score of a place policy: the chained success of the fixed pick skill followed by it (see chain.py)."""
+    pick = skill_policy(pick_skill)
+
+    def score(policy, env, episodes: int, seed: int) -> dict:
+        r = evaluate_chain(pick, policy, env, episodes, seed)
+        return r | {"success": r["chained"], "seconds_to_success": r["seconds_place"]}
+
+    return score
+
+
 def choose_and_estimate(skills: Path, names: list[str], eval_env: PickEnv, episodes: int, val_seed: int, history: list[dict],
-                        previous: dict | None = None):
-    """Pick the best exported skill by validation score, evaluate it once on the practice seed, and copy it to pick.pt.
+                        previous: dict | None = None, name: str = "pick", score=evaluate):
+    """Pick the best exported skill by validation score, evaluate it once on the practice seed, and copy it to <name>.pt.
     When `previous` (an earlier final.json) already chose the same skill, its practice estimate stands: no second look."""
     best = max(history, key=lambda r: r["success"])
     chosen = skills / best["skill"]
     if previous and previous.get("chosen") == best["skill"]:
         estimate = previous["practice_estimate"]
     else:
-        estimate = evaluate(skill_policy(chosen), eval_env, episodes, PRACTICE_SEED)
-    shutil.copy(chosen, skills / "pick.pt")
+        estimate = score(skill_policy(chosen), eval_env, episodes, PRACTICE_SEED)
+    shutil.copy(chosen, skills / f"{name}.pt")
     final = {"chosen": best["skill"], "iteration": best.get("iteration"), "validation": best, "practice_estimate": estimate,
-             "check_skill": check_skill(skills / "pick.pt") or "ok"}
+             "check_skill": check_skill(skills / f"{name}.pt") or "ok"}
     print("CHOSEN", json.dumps(final), flush=True)
     return final
 
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser()
-    p.add_argument("skill", choices=["pick"])
+    p.add_argument("skill", choices=["pick", "place"])
+    p.add_argument("--pick-skill", type=Path, default=Path("skills/pick.pt"), help="place: the pick skill its chained score is measured with")
     p.add_argument("--envs", type=int, default=4096)
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--val-seed", type=int, default=DEFAULT_VAL_SEED)
@@ -105,16 +119,18 @@ def main(argv=None) -> int:
     p.add_argument("--resume", type=Path, help="continue a run from its model_N.pt checkpoint, up to --iterations in all")
     args = p.parse_args(argv)
     assert args.val_seed != PRACTICE_SEED, "the practice seed is kept for the final estimate"
+    score = evaluate if args.skill == "pick" else chain_scorer(args.pick_skill)   # place is scored on the chain, always on a pick-start world
+    make_env = PickEnv if args.skill == "pick" else PlaceEnv
 
     if args.select:  # re-evaluate a finished run's exported skills on the validation seed
         skills = args.select / "skills"
         eval_env = PickEnv(args.eval_episodes, seed=args.val_seed)
         history = []
         for path in sorted(skills.glob(f"{args.skill}_*.pt"), key=lambda q: int(q.stem.split("_")[-1])):
-            r = evaluate(skill_policy(path), eval_env, args.eval_episodes, args.val_seed)
+            r = score(skill_policy(path), eval_env, args.eval_episodes, args.val_seed)
             history.append(r | {"skill": path.name, "iteration": int(path.stem.split("_")[-1])})
             print("VAL", json.dumps(history[-1]), flush=True)
-        final = choose_and_estimate(skills, [], eval_env, args.eval_episodes, args.val_seed, history)
+        final = choose_and_estimate(skills, [], eval_env, args.eval_episodes, args.val_seed, history, name=args.skill, score=score)
         (args.select / "selection.json").write_text(json.dumps({"validation": history, "final": final}, indent=1))
         return 0
 
@@ -126,8 +142,8 @@ def main(argv=None) -> int:
     skills.mkdir(exist_ok=True)
 
     env_seed = args.seed + 1000 if args.resume else args.seed   # a resumed run draws new worlds, not the first run's again
-    env = PickEnv(args.envs, seed=env_seed)
-    eval_env = PickEnv(args.eval_episodes, seed=args.val_seed)
+    env = make_env(args.envs, seed=env_seed)
+    eval_env = PickEnv(args.eval_episodes, seed=args.val_seed)   # for place too: the chain starts from the pick precondition
     runner = OnPolicyRunner(env, json.loads(json.dumps(CONFIG)), str(out / "log"), device="cuda:0")
     history, done_iterations, t0, previous = [], 0, time.time(), None
     if args.resume:
@@ -145,13 +161,13 @@ def main(argv=None) -> int:
         name = f"{args.skill}_{done_iterations}.pt"
         runner.export_policy_to_jit(str(skills), name)
         problems = check_skill(skills / name)
-        result = evaluate(runner.get_inference_policy(device="cuda:0"), eval_env, args.eval_episodes, args.val_seed)
+        result = score(runner.get_inference_policy(device="cuda:0"), eval_env, args.eval_episodes, args.val_seed)
         result |= {"iteration": done_iterations, "skill": name, "minutes": round((time.time() - t0) / 60, 1),
                    "check_skill": problems or "ok", "resets_out_of_draws": env.total_out_of_draws}
         history.append(result)
         print("EVAL", json.dumps(result), flush=True)
         (out / "eval.json").write_text(json.dumps(history, indent=1))
-    final = choose_and_estimate(skills, [], eval_env, args.eval_episodes, args.val_seed, history, previous)
+    final = choose_and_estimate(skills, [], eval_env, args.eval_episodes, args.val_seed, history, previous, name=args.skill, score=score)
     (out / "final.json").write_text(json.dumps(final, indent=1))
     return 0
 
