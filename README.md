@@ -24,9 +24,45 @@ This section describes this submission. The course's own README follows it, unch
 | Chained evaluation | `pickplace/chain.py` | `evaluate_chain(..., log_path=...)` |
 | Diagnostics and videos | `pickplace/pick_failures.py`, `pickplace/watch.py`, `media/` | `python -m pickplace.watch --video media/chain.mp4` |
 | All five grader pre-checks, plus the gripper documents | `scripts/precheck.sh` | `scripts/precheck.sh` (exits non-zero on any error) |
+| Self-improvement loop: check findings go back to the agent, which fixes the kDB or the CAD | `starter/twinagent/improve.py`, `scripts/twin_facts.py` | `cd starter && uv run twin --kdb ../kdb --repo .. improve --rounds 3 --min-credit 0.5` (see below) |
 
 The training image is `docker/Dockerfile.train` (the course image plus torch, rsl_rl, pddl and the viewer's packages);
 `scripts/run-gpu.sh` is `docker/run.sh` with `--gpus all`.
+
+### The self-improvement loop (`twin improve`)
+
+This is the README diagram's "findings to fix" arrow, run by the project's own agent:
+
+1. **Findings.** okf-validate, okf-ground, twin-sync and twin-check (`--json`, errors), plus our checks against cited
+   facts: every cited value must appear in its own quote or cell; the twin's total mass against the manual's robot weight
+   and its reach against the manual's reach (both p360, quotes confirmed on the page by `scripts/twin_facts.py`).
+2. **Fix.** The findings go to a Pydantic AI agent on the model in `starter/kdb.toml` (DeepSeek through OpenRouter). Its
+   tools are the ones that made the twin: re-ingesting a document into the kDB with citations, the derive commands
+   (formulas over cited values), rebuilding a link or gripper document in FreeCAD over MCP, re-assembling and GUI-saving.
+   It never types a number into the kDB. It applies one fix per finding, or marks it not fixable and says what source
+   would be needed.
+3. **Re-check and repeat** up to `--rounds` (default 3); it stops when no findings remain, when only findings it has
+   judged not fixable remain, or when the OpenRouter key has less than `--min-credit` USD left.
+4. **Log.** `logs/improve/round-N.json` and `logs/improve/log.md`: each finding, the agent's change and reason, and
+   whether the finding is gone afterwards. `--findings-only` runs the checks alone.
+
+**Demo** (branch `improve-demo`, log in [docs/improve-demo/](docs/improve-demo/log.md)): three faults were injected in one
+commit: the aluminum density changed to 27 g/cm³, J3's `upper_limit` deleted, and link-2's FreeCAD spreadsheet length
+changed to 300 mm. The checks reported five findings (the deleted limit also broke `twin-check` and the facts script).
+In round 1 the agent re-read the density from its cited page (back to 2.7, quote "2.7 g/cc"), re-parsed the joint limits
+from the workbook cell, and rebuilt link-2 in FreeCAD from the kDB, then re-assembled and GUI-saved: all five findings were
+gone. Round 2 judged the remaining mass gap not fixable; round 3 stopped. The repaired kDB is the original one, and
+`scripts/precheck.sh` passes on it. The rounds cost under one cent of credit.
+
+**On this twin** ([docs/improve-main/](docs/improve-main/log.md)) the one finding is the mass gap: 0.269 kg against the
+manual's 12.25 kg. The agent marks it not fixable: no allowed document gives the motors', gearboxes' or links' masses or
+solid volumes.
+
+**What it can fix:** a cited value that differs from its quote or cell, a missing or wrong quantity its document states, a
+derived quantity (limits, DH offsets, link dimensions, gripper values, effort limits), a CAD document out of sync with the
+kDB or saved without the GUI. **What it cannot fix:** anything that needs a source the project does not have (the mass gap,
+real link shapes), errors in `twin/build.py` or in our own code, and a wrong value whose wrong quote was cited (the quote
+check only compares a value with its own source).
 
 ### Results
 
