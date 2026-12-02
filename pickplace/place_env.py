@@ -39,6 +39,8 @@ ABOVE_BOX = 0.08        # m above the box's bottom face: the tracking target
 
 class PlaceEnv(PickEnv):
     skill = "place"
+    # jaw coordinate (from fully closed, whose faces are 1 mm from the centre) at which a jaw touches the cube, less 0.5 mm
+    settle_floor = CUBE_EDGE / 2 - 0.001 - 0.0005
 
     def __init__(self, num_envs: int, seed: int = 0, device: str = "cuda:0", bank: Path | None = Path("runs/handover_bank.pt"),
                  bank_fraction: float = 0.5):

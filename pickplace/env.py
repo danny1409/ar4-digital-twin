@@ -39,6 +39,7 @@ WEIGHTS = PICK_WEIGHTS
 
 class PickEnv(VecEnv):
     skill = "pick"
+    settle_floor = 0.0      # m: the jaw target's floor while a settle is weightless (place sets it to the cube's face)
 
     def __init__(self, num_envs: int, seed: int = 0, device: str = "cuda:0"):
         self.num_envs, self.num_actions, self.device = num_envs, 7, device
@@ -120,6 +121,9 @@ class PickEnv(VecEnv):
         if bool(weightless.any() or self._weightless.any()):
             sim.set_world_gravity(weightless)
         self._weightless = weightless
+        # weightless, the jaws are commanded only to the cube's face (so each comes to rest before its drive saturates); the full
+        # closed command starts once gravity is back on
+        sim.jaw_floor[:] = torch.where(weightless, torch.full_like(sim.jaw_floor, self.settle_floor), torch.zeros_like(sim.jaw_floor))
         target = sim.target[sim.arm_idx]
         target = torch.maximum(torch.minimum(target + a[:, :6] * sim.v_max / CONTROL_HZ, sim.upper), sim.lower)
         sim.opening[:] = (a[:, 6] >= 0).float()

@@ -49,10 +49,11 @@ def _load_twin():
 
 @wp.kernel
 def _ramp_jaws(target: wp.array(dtype=float), jaw1: wp.array(dtype=int), jaw2: wp.array(dtype=int),
-               opening: wp.array(dtype=float), stroke: float, rate: float):
-    """Move each jaw's target toward open (1) or closed (0) by at most `rate` metres: one solver step of the ramp."""
+               opening: wp.array(dtype=float), floor: wp.array(dtype=float), stroke: float, rate: float):
+    """Move each jaw's target toward open (1) or closed (0) by at most `rate` metres: one solver step of the ramp. `floor` is
+    the least the jaw target may be commanded to in that world (0 normally; a place start holds it at the cube's face)."""
     w = wp.tid()
-    goal = opening[w] * stroke
+    goal = wp.max(opening[w] * stroke, floor[w])
     t1 = target[jaw1[w]]
     t2 = target[jaw2[w]]
     target[jaw1[w]] = t1 + wp.clamp(goal - t1, -rate, rate)
@@ -106,6 +107,8 @@ class Sim:
         self.jaw_idx = torch.tensor([col("JAW1"), col("JAW2")], device=device).T.contiguous()
         self.opening = torch.ones(num_envs, device=device)  # 1 = jaws commanded open, 0 = closed (a warp-shared buffer)
         self._opening_wp = wp.from_torch(self.opening)
+        self.jaw_floor = torch.zeros(num_envs, device=device)  # m: the least jaw target per world (a warp-shared buffer)
+        self._floor_wp = wp.from_torch(self.jaw_floor)
         self._jaw1 = wp.from_torch(self.jaw_idx[:, 0].contiguous().to(torch.int32))
         self._jaw2 = wp.from_torch(self.jaw_idx[:, 1].contiguous().to(torch.int32))
         self.stroke = si(GRIPPER, "jaw_stroke")
@@ -173,7 +176,7 @@ class Sim:
         for _ in range(SUBSTEPS // 2):
             for a, b in ((s0, s1), (s1, s0)):
                 wp.launch(_ramp_jaws, dim=self.n, inputs=[self.control.joint_target_q, self._jaw1, self._jaw2,
-                                                           self._opening_wp, self.stroke, rate], device=self.device)
+                                                           self._opening_wp, self._floor_wp, self.stroke, rate], device=self.device)
                 self.solver.step(a, b, self.control, None, DT)
 
     def step(self, arm_target: torch.Tensor) -> None:
