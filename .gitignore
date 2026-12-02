@@ -12,3 +12,6 @@ runs/
 .env.*
 *.key
 *.pem
+
+# FreeCAD backups written when a document is re-saved
+*.FCBak
