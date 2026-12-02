@@ -18,7 +18,7 @@ import torch
 
 from twin_tools import kdb
 
-from .kin import Arm, down_pose
+from .kin import Arm, down_pose, home_pose
 
 PATH = Path(__file__).parent / "data" / "place_grid.npz"
 FLOOR_HEIGHT = 0.0345   # m: the cube's bottom 22 mm up (10 mm for `holding`, 12 mm of sag margin) plus half its edge ... see NOTES
@@ -40,12 +40,13 @@ def build() -> dict:
     arm = Arm()
     nx, ny, nh = len(XS), len(YS), len(HS)
     q = np.full((nx, ny, nh, 6), np.nan)
-    home = np.radians([0, 17, 50, 0, -25, 0])
+    home = home_pose(arm)                                 # straight down at (0.30, 0, 0.20): the sweep starts next to it
     order = sorted(((i, j) for i in range(nx) for j in range(ny)), key=lambda p: np.hypot(XS[p[0]] - 0.30, YS[p[1]]))
     rejected = 0
 
     def target(i, j, k):
-        return np.array([XS[i], YS[j], HS[k], np.arctan2(YS[j], XS[i])])
+        # radially outward plus a half turn: the jaws are symmetric under it, and J6 reaches this yaw (its limit is +-155 degrees)
+        return np.array([XS[i], YS[j], HS[k], np.arctan2(YS[j], XS[i]) + np.pi])
 
     def follow(q_from, t_from, t_to, steps: int = 6):
         """Move the target from one grid pose to another in small steps, re-solving from the last solution each time, so the arm
@@ -69,14 +70,9 @@ def build() -> dict:
                     neighbours.append((q[a, b, k], target(a, b, k)))
             solution = None
             if not neighbours:                             # the first point of the sweep: from the pick home pose
-                goal = down_pose(XS[i], YS[j], HS[k], yaw=float(np.arctan2(YS[j], XS[i])))
-                rng = np.random.default_rng(0)
-                for attempt in range(200):                 # only this one cell uses random seeds; the rest follow it
-                    seed = home if attempt == 0 else np.clip(home + rng.normal(0, 0.5, 6) * np.array([0.2, 1, 1, 0.3, 1, 0.3]), arm.lower, arm.upper)
-                    sol, ok = arm.ik(goal, seed, iterations=300)
-                    if ok and abs(sol[3]) < 1.0:           # not a wrist flip
-                        solution = sol
-                        break
+                t = target(i, j, k)
+                sol, ok = arm.ik(down_pose(t[0], t[1], t[2], yaw=float(t[3])), home, iterations=300)
+                solution = sol if ok else None
             for qn, tn in neighbours:
                 sol = follow(qn, tn, target(i, j, k))
                 if sol is None:
