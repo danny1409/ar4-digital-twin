@@ -57,9 +57,12 @@ class PlaceEnv(PickEnv):
         q2 = q.clone()
         q2[0, 5] += 0.2
         yaw = lambda T: torch.atan2(T[:, 1, 0], T[:, 0, 0])
-        return float(torch.sign(yaw(fk_batch(self.arm, q2)[:, 6]) - yaw(fk_batch(self.arm, q)[:, 6])).item())
+        turn = yaw(fk_batch(self.arm, q2)[:, 6]) - yaw(fk_batch(self.arm, q)[:, 6])
+        return float(torch.sign(torch.remainder(turn + np.pi, 2 * np.pi) - np.pi).item())   # wrapped: the x axis sits at yaw pi
 
     def _draw_synthetic(self, k: int):
+        if not hasattr(self, "j6_sign"):                          # the parent constructor resets before this class finishes its own
+            self.j6_sign = self._j6_sign()
         cube, box = sample_placements(self.rng, k)
         cube = torch.tensor(cube, dtype=torch.float32, device=self.device)
         box = torch.tensor(box, dtype=torch.float32, device=self.device)
