@@ -49,6 +49,7 @@ def classify(policy, env: PickEnv, episodes: int, seed: int) -> dict:
     lapsed_steps = torch.zeros(n, device=dev)                            # steps held-before, lifted off the table, and not `holding`
     violated = {k: torch.zeros(n, device=dev) for k in ("penetration", "gap", "off_face", "below_lift_height")}
     lapse_pen, lapse_mask = [], []                                       # per step: the larger jaw penetration, and which worlds lapsed
+    speed_log, speed_frac_log, tilt_log, hold_log = [], [], [], []       # per step: arm speed, cube tilt in the jaw frame, hold count
     for _ in range(EPISODE_STEPS):
         a, v, pred, finite, _ = env.advance(policy(obs))
         env.last_action = a
@@ -68,6 +69,13 @@ def classify(policy, env: PickEnv, episodes: int, seed: int) -> dict:
         violated["below_lift_height"] += (lapsed & (height < P.LIFTED)).float()
         lapse_pen.append(torch.clamp(-torch.minimum(g1, g2), min=0.0))
         lapse_mask.append(lapsed)
+        qd = env.sim.joint_qd[:, :6].abs()
+        speed_log.append(qd.max(-1).values)                                                       # rad/s, the fastest arm joint
+        speed_frac_log.append((qd / env.sim.v_max).max(-1).values)                                # as a share of that joint's limit
+        # the cube against the jaw frame (cube faces are interchangeable): for each jaw axis, how far the nearest cube axis is off
+        rel = P.quat_to_matrix(v["jaw1_quat"]).transpose(-1, -2) @ Rc
+        tilt_log.append(torch.rad2deg(torch.acos(rel.abs().max(-1).values.min(-1).values.clamp(max=1.0))))
+        hold_log.append(env.hold_count.clone())
         disp = (v["cube_pos"][:, :2] - start_xy).norm(dim=-1)
         moved_before_hold = torch.where(alive & ~ever_held, torch.maximum(moved_before_hold, disp), moved_before_hold)
         ever_held |= alive & pred["holding"]
@@ -97,6 +105,7 @@ def classify(policy, env: PickEnv, episodes: int, seed: int) -> dict:
     pen = torch.stack(lapse_pen)                                         # (steps, n)
     mask = torch.stack(lapse_mask)
     split = {}
+    pen_world = torch.zeros(n, dtype=torch.bool, device=dev)             # still lifted, `holding` lapsing, penetration the main cause
     for name in ("dropped_in_lift", "too_slow", "lost_before_lift"):
         w = (reason == code[name]) & (torch.arange(n, device=dev) < episodes)
         dropped = w & (end_height <= PHYSICAL_DROP)
@@ -106,6 +115,7 @@ def classify(policy, env: PickEnv, episodes: int, seed: int) -> dict:
             names = list(violated)
             steps = torch.stack([violated[k][lapsing] for k in names], dim=-1)          # (worlds, 4)
             main = steps.argmax(-1)
+            pen_world[torch.nonzero(lapsing).flatten()[main == 0]] = True
             entry["most_often_failed_condition"] = {k: int((main == i).sum()) for i, k in enumerate(names)}
             total = lapsed_steps[lapsing].sum().clamp(min=1)
             entry["share_of_lapsed_steps_violating"] = {k: round(float(steps[:, i].sum() / total), 3) for i, k in enumerate(names)}
@@ -114,9 +124,26 @@ def classify(policy, env: PickEnv, episodes: int, seed: int) -> dict:
                 entry["penetration_mm_when_lapsed"] = {"median": round(float(vals.median()), 2), "p90": round(float(vals.quantile(0.9)), 2),
                                                        "share_over_2mm": round(float((vals > 2.0).float().mean()), 3)}
         split[name] = entry
+    # moving or tilted? the penetration-lapse episodes at their lapsed steps, against the successes during their hold
+    speed, frac, tilt, hold = (torch.stack(x) for x in (speed_log, speed_frac_log, tilt_log, hold_log))   # (steps, n)
+    in_sel = torch.arange(n, device=dev) < episodes
+    fail_w = pen_world & in_sel
+    succ_w = success & in_sel
+    succ_steps = succ_w[None, :] & (hold > 0) & (hold <= HOLD_STEPS)                     # the 0.5 s up to the success
+    fail_steps = mask & fail_w[None, :]
+
+    def med(x, m):
+        v = x[m]
+        return None if v.numel() == 0 else {"median": round(float(v.median()), 3), "p90": round(float(v.quantile(0.9)), 3), "steps": int(v.numel())}
+
+    motion = {"penetration_lapse_worlds": int(fail_w.sum()), "successful_worlds": int(succ_w.sum()),
+              "arm_speed_rad_s": {"lapsed_steps": med(speed, fail_steps), "success_hold": med(speed, succ_steps)},
+              "arm_speed_share_of_limit": {"lapsed_steps": med(frac, fail_steps), "success_hold": med(frac, succ_steps)},
+              "cube_tilt_in_jaw_frame_deg": {"lapsed_steps": med(tilt, fail_steps), "success_hold": med(tilt, succ_steps)},
+              "jaw_penetration_mm": {"lapsed_steps": med(pen * 1000, fail_steps), "success_hold": med(pen * 1000, succ_steps)}}
     return {"episodes": episodes, "seed": seed, "success": float(success[sel].float().mean()),
             "failures": counts, "failure_share_of_episodes": {k: round(c / episodes, 4) for k, c in counts.items()},
-            "held_then_failed_split": split}
+            "held_then_failed_split": split, "moving_or_tilted": motion}
 
 
 def main(argv=None) -> int:

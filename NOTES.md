@@ -28,6 +28,23 @@ under the sourced 126.6 N while the cube is still in the gripper: that is the qu
 `holding` allow?), and training cannot remove it. The physical drops, the cubes ejected beyond 1 m and the slips along the jaws are a
 different, partly trainable problem; a second pick run (below) tests how much.
 
+Moving or tilted? On the 131 episodes whose `holding` lapsed on penetration, at the lapsed steps, against the successes during
+their hold (installed pick, seed 54321, 2048 episodes; 73.7% in that run, so this skill has now measured 78.2%, 75.1% and 73.7% on
+the same episodes): the fastest arm joint runs at a median 0.84 rad/s in the failures and 0.89 rad/s in the successes (the lift
+happens during the hold, so the arm is moving in both), the cube's tilt in the jaw frame is a median 5.1 degrees (p90 24) in the
+failures against 2.9 (p90 12), and the jaw penetration 2.5 mm against 0.96 mm. The failures are the more tilted, not the faster:
+it is the grasp, not the motion. (The tilt is the cube's rotation relative to the jaws about any axis; the success window also
+contains a few earlier, partial holds.)
+
+Second pick run (`runs/pick-seed2`: warm start from iteration 700, new seed 2, to iteration 1000, screened on seed 12345; its
+best pick-only screens were 975 at 82.0% and 1000 at 80.7%, against 79.7% for iteration 700, which is within the screening noise).
+Chained with place 575 on seed 54321 (2048 episodes), pick 700 scores 74.5% in the same session, 750 71.6%, 925 57.9%, 975 55.2%
+and 1000 53.8%: the later picks reach the handover as often (76-80%) but place lands only 68-75% of their handovers, against 95%
+for pick 700. Place 575 was trained on handovers from the iteration-700 grasp and does not transfer to the later ones. The gain
+from the later pick is not larger than the noise, so **pick 700 and place 575 stay installed** and the practice seed was not
+spent again: the practice number for the pair is the single 71.7% above. Using a later pick would need the bank re-recorded with it
+and place fine-tuned or retrained (about two hours) for a gain of a point or two at most.
+
 Pick start pose (since 2 Dec): [0, 18.86, 33.09, 0, 38.05, 0] deg, tool vertical to 0.000 deg. The 512-episode numbers carry
 about 1.8 points of standard error, and the same skill on the same seed varies by a point or two between runs (GPU contacts
 are not deterministic). Pre-submission: `scripts/precheck.sh` (okf-validate, okf-ground, twin-sync, twin-check, `check_skill`
