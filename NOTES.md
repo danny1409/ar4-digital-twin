@@ -4,6 +4,47 @@ Every exception to "cite the manual, a datasheet or Annin's spreadsheet directly
 what was done, why, and where the original is. Wherever a derived copy of a document is cited, the
 original file sits beside it in `kdb/documents/`. Open questions for course staff are marked.
 
+## Results and decisions (summary)
+
+**Scores.** Pick then place, chained with the executor's handover rules: **71.7% on the practice seed** (512 episodes,
+used once for this pair), about 72-74% on the validation seeds (72.9% and 74.5% on 2048 episodes of seed 54321). Pick
+hands over in about 75-78% of episodes and place lands about 95% of those handovers. The pipeline guide's reference chain
+is 63%. GPU contacts are not deterministic: the same skills on the same 2048 episodes vary by 2-3 points between runs,
+so differences smaller than that are noise. Details: [Results](#results-updated-as-the-runs-finish).
+
+**Installed skills, chosen by chained score.** `skills/pick.pt` is iteration 700 of `runs/pick-fixhome` (retrained from
+the corrected, straight-down start pose; [correction](#correction-the-pick-start-pose-and-the-retrained-skill)).
+`skills/place.pt` is iteration 575 of `runs/place-seed1`, the best of the top three screens re-scored on 2048 episodes.
+A later pick run screened up to 2 points higher on its own, but chained with place 575 it scored 54-58% against 74.5%:
+place lands only 68-75% of its handovers, because place learned the grasps pick 700 hands over and does not transfer to
+the later ones. The pair is kept as it is; both pass `check_skill`, and `scripts/precheck.sh` passes.
+
+**Why the chain fails** (pick failures, 2048 episodes): the `holding` predicate lapsing while the cube is still lifted
+9.8% of episodes (penetration over its 2 mm bound in 6.4%, the cube off the jaw faces in 3.3%), the cube physically
+dropped 5.9%, ejected beyond 1 m 5.9%, knocked away before the grasp 3.3%. The lapses come with a tilted grasp (the cube
+5.1 degrees off the jaw frame at a lapse against 2.9 in a successful hold, at the same arm speed), so they are the grasp
+and the sourced 126.6 N jaw force, not motion. Place times out on about 5% of handovers.
+
+**Key source decisions** (each detailed below):
+- Straightened copies of the J1, J4, J5 and J6 motor datasheets (rotated pages okf-ground cannot match), and OCR'd copies
+  of J2 and J3 (text drawn as outlines): [derived copies](#derived-copies-of-datasheets).
+- J5 uses the datasheet of the part number Stepperonline's AR4 package lists, not the one the manual prints:
+  [values chosen or derived](#values-chosen-or-derived).
+- Link geometry is a placeholder tube (the only citable cross-section, the J4 shaft tube in inches, converted by a
+  formula): [known gaps](#known-gaps).
+- The arm's mass is 0.15 kg against the manual's 12.25 kg (thin tubes, no motors), a known gap: [known gaps](#known-gaps).
+- The gripper's sizes are measured from Annin's STEP files and its stroke is the driver's 14 mm jaw travel, a stand-in
+  for a stroke the STEP parts cannot give: [the servo gripper](#the-servo-gripper).
+
+**Open questions for staff.** May the kDB cite a straightened or an OCR'd copy of a datasheet? How are dimensions that
+appear only in images (manual p359, chapters 1 and 2) to be cited? How is a jaw stroke to be measured from STEP parts with
+no assembly pose? Is a stall-torque grip force expected, and what penetration does the course's `holding` allow? How
+should the repository be shared for grading?
+
+**Videos.** `media/` (see `media/README.md`): `pickplace/watch.py` records chained episodes and renders them. The committed
+`media/chain-successes.gif` shows four **selected** successes, not a random sample; the first-four-worlds and the
+pick-failure videos are produced locally by the same script.
+
 ## Results (updated as the runs finish)
 
 | Skill | Selected by | Validation seed 12345 | Practice seed 30000 (512 episodes, once) | Status |
@@ -285,8 +326,8 @@ document's body, labeled with its link page's stem and placed at its DH frame at
 gripper is its base and two jaws as boxes of the kDB's sizes at link 6's frame (the boxes
 `twin/build.py` builds). It has no assembly joints. `twin-sync` checks only the poses at q = 0, so
 rigid copies are enough for that, but the assembly does not articulate. The gripper's own FreeCAD
-documents are not made; the gripper is these boxes, whose sizes come from the cited STEP
-measurements.
+documents are in `cad/gripper/` (one per part, made by the CAD agent's `cad-gripper` mode and checked
+against the kDB by `scripts/precheck.sh`; see `cad/gripper/README.md`).
 
 ## twin/build.py
 
