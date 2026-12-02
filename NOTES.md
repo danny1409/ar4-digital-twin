@@ -4,6 +4,20 @@ Every exception to "cite the manual, a datasheet or Annin's spreadsheet directly
 what was done, why, and where the original is. Wherever a derived copy of a document is cited, the
 original file sits beside it in `kdb/documents/`. Open questions for course staff are marked.
 
+## Results (updated as the runs finish)
+
+| Skill | Selected by | Validation seed 12345 | Practice seed 30000 (512 episodes, once) | Status |
+|---|---|---|---|---|
+| `pick` (`skills/pick.pt`, iteration 700 of `runs/pick-fixhome`, warm-started from seed 0's iteration 575) | best of 9 screens, 600-800 | 79.7% (75.6% when re-run inside the chain) | **76.2%**, 2.8 s to success | installed, `check_skill` ok |
+| `place` (`skills/place.pt`) | chained score on the validation seed | pending | pending | training (`runs/place-seed1`) |
+| Chain, pick then place (512 episodes) | | pending | pending | |
+
+Pick start pose (since 2 Dec): [0, 18.86, 33.09, 0, 38.05, 0] deg, tool vertical to 0.000 deg. The 512-episode numbers carry
+about 1.8 points of standard error, and the same skill on the same seed varies by a point or two between runs (GPU contacts
+are not deterministic). Pre-submission: `scripts/precheck.sh` (okf-validate, okf-ground, twin-sync, twin-check, `check_skill`
+on both skills, and any documents in `cad/gripper/`). There are no gripper documents: the gripper is the kDB's boxes, built in
+`twin/build.py` and placed at link 6 in `cad/ar4.FCStd`; `cad/gripper/` is optional and the grader does not look in it.
+
 ## Derived copies of datasheets
 
 - **Straightened copies (J1, J4, J5, J6 motor datasheets).** The Stepperonline sheets are landscape
@@ -127,6 +141,12 @@ table. The course builds this twin in its own environment, so the geometry itsel
 
 ## Pick-and-place environment: what the scripted controller showed
 
+> **Superseded numbers.** Every success rate, count and timing in this section and in the next two (the 11/16, 14/16, the
+> 69.5/84.4/84.4% grasp heights, the 80.5% and its failure table, the 3.9 s and 4.7 s) came from a scripted controller whose IK
+> accepted half-turn solutions (see "Correction" below): its waypoints may have had the tool tilted, and its start pose did. Do
+> not quote them. The qualitative findings (penetration scales with jaw force, jumpy targets hurt, penetration spikes at impact)
+> are expected to hold but have not been re-measured. A re-run with the fixed IK is pending and low priority.
+
 `pickplace/` runs 1024 worlds at 20.5 ms per control step, and the twin's forward kinematics match
 the DH frames to 0.00 mm. A scripted IK controller (`pickplace/scripted.py`), through the same
 environment and predicates a learned skill would use, gave these results on 16 randomized episodes
@@ -191,6 +211,9 @@ jaws. Timing: the scripted pick takes a median of 3.9 s (maximum 7.2 s) and the 
 limit. A learned skill has to be faster than the script, and the reward needs time pressure.
 
 ## Pick skill, seed 0
+
+> **Superseded.** Trained from the wrong start pose (tool 48 degrees off vertical). The validation scores, the 57.8% practice
+> estimate and the later 76.4% are not the pick skill's score; the current one is in "Results" and the correction below.
 
 PPO with the guide's configuration (4096 worlds, 24 steps per iteration, 400 iterations, 55 minutes including one
 stall of 12 minutes when the laptop paused). `pickplace/train.py` evaluated each checkpoint on 512 episodes from the
