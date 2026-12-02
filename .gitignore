@@ -15,3 +15,8 @@ runs/
 
 # FreeCAD backups written when a document is re-saved
 *.FCBak
+
+# rendered videos stay local; only the small GIF and the README are committed
+media/*
+!media/README.md
+!media/chain-successes.gif

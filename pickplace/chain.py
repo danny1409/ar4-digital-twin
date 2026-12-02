@@ -18,9 +18,11 @@ from .env import DT, EPISODE_STEPS, HOLD_STEPS, MAX_CUBE_RANGE, PickEnv
 
 
 @torch.no_grad()
-def evaluate_chain(pick_policy, place_policy, env: PickEnv, episodes: int, seed: int) -> dict:
+def evaluate_chain(pick_policy, place_policy, env: PickEnv, episodes: int, seed: int, on_step=None) -> dict:
     """Chained success of `episodes` fresh pick-then-place episodes drawn from `seed` (one per world; `episodes` <= env.num_envs).
-    Returns the chained rate, the pick rate, place given a handover, and the mean seconds spent in each skill."""
+    Returns the chained rate, the pick rate, place given a handover, and the mean seconds spent in each skill. `on_step`, if
+    given, is called after every control step with the phase, outcome and failure reason per world and the step's state and
+    predicates (pickplace/watch.py records the episodes with it)."""
     assert episodes <= env.num_envs
     n = env.num_envs
     env.reseed(seed)
@@ -73,6 +75,8 @@ def evaluate_chain(pick_policy, place_policy, env: PickEnv, episodes: int, seed:
             place_hold[ids] = 0
             sim.target[sim.arm_idx[ids]] = sim.joint_q[ids, :6]          # arm targets restart at the current joints
             env.last_action[ids] = 0.0                                   # and the previous action is zero
+        if on_step is not None:
+            on_step(phase=phase, outcome=outcome, reason=reason, pred=pred, v=v)
         obs = env.get_observations()
         if (outcome[:episodes] != 0).all():
             break

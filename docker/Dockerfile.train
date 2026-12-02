@@ -3,3 +3,5 @@
 FROM ar4-twin
 RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cu128
 RUN pip install --no-cache-dir "rsl-rl-lib==5.5.1" "pddl==0.5.1"
+# pickplace/watch.py: Newton's ViewerGL renders headless through pyglet (EGL), and imageio writes the MP4 and GIF
+RUN pip install --no-cache-dir "pyglet==2.1.6" "imageio==2.37.0" "imageio-ffmpeg==0.6.0"
