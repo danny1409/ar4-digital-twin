@@ -202,15 +202,16 @@ def make_agent(cfg: Config) -> Agent[Deps, Fixes]:
         return sorted(p.name for p in (ctx.deps.kdb / "documents").iterdir() if p.is_file())
 
     @agent.tool
-    def reingest(ctx: RunContext[Deps], document: str, pdf_pages: str | None = None, cells: str | None = None) -> str:
+    async def reingest(ctx: RunContext[Deps], document: str, pdf_pages: str | None = None, cells: str | None = None) -> str:
         """Re-read one document into the kDB with citations: a PDF's pages (such as "1" or "2-3") or a spreadsheet's or CSV's
         cells (such as "Sheet1!A4:A9"). Values already on the pages are replaced by what the document states."""
         doc = ctx.deps.kdb / "documents" / document
         if not doc.is_file():
             return f"no document {document}"
         cfg = _config(ctx.deps.config_path)
-        found = ingest.ingest(ctx.deps.kdb, doc, cfg, pages=pages.parse_pages(pdf_pages) if pdf_pages else None,
-                              cells=pages.parse_cells(cells) if cells else None)
+        found = await _in_thread(lambda: ingest.ingest(ctx.deps.kdb, doc, cfg,
+                                                       pages=pages.parse_pages(pdf_pages) if pdf_pages else None,
+                                                       cells=pages.parse_cells(cells) if cells else None))
         return f"{len(found.from_text)} quantities from text, {len(found.from_cells)} from cells"
 
     @agent.tool
@@ -228,23 +229,29 @@ def make_agent(cfg: Config) -> Agent[Deps, Fixes]:
                 "effort-limits": lambda: effort.derive_effort_limits(k, EFFORT_RULES)}[what]()
 
     @agent.tool
-    def rebuild_link_cad(ctx: RunContext[Deps], link: str) -> str:
+    async def rebuild_link_cad(ctx: RunContext[Deps], link: str) -> str:
         """Rebuild one link's FreeCAD document and mesh from its kDB page with the CAD agent (FreeCAD over MCP), such as
         "link-2". Run assemble_and_guisave afterwards."""
         cfg = _config(ctx.deps.config_path)
-        tools = freecad.toolset(_freecad_command(ctx.deps.config_path), cwd=str(ctx.deps.repo))
-        part = cad.build_part(cad.make_agent(model_from(cfg), tools, settings(cfg)), ctx.deps.repo, ctx.deps.kdb,
-                              f"links/{link.removesuffix('.md').split('/')[-1]}.md")
-        return part.model_dump_json()
+        page = f"links/{link.removesuffix('.md').split('/')[-1]}.md"
+
+        def build():
+            tools = freecad.toolset(_freecad_command(ctx.deps.config_path), cwd=str(ctx.deps.repo))
+            return cad.build_part(cad.make_agent(model_from(cfg), tools, settings(cfg)), ctx.deps.repo, ctx.deps.kdb, page)
+
+        return (await _in_thread(build)).model_dump_json()
 
     @agent.tool
-    def rebuild_gripper_cad(ctx: RunContext[Deps], part: Literal["base", "jaw1", "jaw2"]) -> str:
+    async def rebuild_gripper_cad(ctx: RunContext[Deps], part: Literal["base", "jaw1", "jaw2"]) -> str:
         """Rebuild one gripper part's document in cad/gripper/ from the Gripper page."""
         cfg = _config(ctx.deps.config_path)
-        tools = freecad.toolset(_freecad_command(ctx.deps.config_path), cwd=str(ctx.deps.repo))
-        out = gripper_cad.build_part(gripper_cad.make_agent(model_from(cfg), tools, part, settings(cfg)), ctx.deps.repo,
-                                     ctx.deps.kdb, part)
-        return out.model_dump_json()
+
+        def build():
+            tools = freecad.toolset(_freecad_command(ctx.deps.config_path), cwd=str(ctx.deps.repo))
+            return gripper_cad.build_part(gripper_cad.make_agent(model_from(cfg), tools, part, settings(cfg)), ctx.deps.repo,
+                                          ctx.deps.kdb, part)
+
+        return (await _in_thread(build)).model_dump_json()
 
     @agent.tool
     def assemble_and_guisave(ctx: RunContext[Deps]) -> str:
@@ -260,6 +267,16 @@ def make_agent(cfg: Config) -> Agent[Deps, Fixes]:
         return [f.model_dump(exclude={"evidence"}) for f in gather(ctx.deps.repo, ctx.deps.kdb)]
 
     return agent
+
+
+async def _in_thread(fn):
+    """Run a function that starts its own agent run (the ingest and CAD agents) in a fresh worker thread. A tool may not call
+    run_sync inside an agent run; a plain thread pool does not copy the run's context, so the inner run is its own."""
+    import asyncio
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        return await asyncio.get_running_loop().run_in_executor(pool, fn)
 
 
 def _config(path: Path) -> Config:
