@@ -192,9 +192,11 @@ def make_agent(cfg: Config) -> Agent[Deps, Fixes]:
 
     @agent.tool
     def read_page(ctx: RunContext[Deps], page: str) -> str:
-        """A kDB page's text, such as materials/aluminum-6061-t6.md."""
-        path = ctx.deps.kdb / page
-        return path.read_text() if path.is_file() else f"no page {page}"
+        """A kDB page's text, such as materials/aluminum-6061-t6.md (pages only: not documents or CAD files)."""
+        path = ctx.deps.kdb / page.lstrip("/")
+        if path.suffix != ".md" or not path.is_file():
+            return f"no kDB page {page}: give a page such as joints/j3.md (documents and CAD files are not readable here)"
+        return path.read_text(errors="replace")
 
     @agent.tool
     def list_documents(ctx: RunContext[Deps]) -> list[str]:
@@ -330,12 +332,15 @@ def improve(repo: Path, kdb: Path, config_path: Path, rounds: int = 3, min_credi
         md.write_text("# twin improve\n\nEach round: the findings, the agent's fix for each, and whether it is gone afterwards.\n")
     history = []
     findings = gather(repo, kdb)
+    unfixable: set[tuple[str, str, str]] = set()                       # findings the agent has judged not fixable
     for r in range(1, rounds + 1):
         record = {"round": r, "started": time.strftime("%Y-%m-%dT%H:%M:%S"), "findings": [f.model_dump() for f in findings]}
         credit = credit_left(cfg)
         record["credit_left_usd"] = credit
         if not findings:
             record["result"] = "no findings"
+        elif all(f.key() in unfixable for f in findings):
+            record["result"] = "stopped: only findings the agent has already judged not fixable remain"
         elif credit is not None and credit < min_credit:
             record["result"] = f"stopped: {credit:.2f} USD left, under --min-credit {min_credit}"
         else:
@@ -350,6 +355,9 @@ def improve(repo: Path, kdb: Path, config_path: Path, rounds: int = 3, min_credi
             except Exception as e:                                     # logged, and the round is still re-checked
                 record["fixes"], record["error"] = [], f"{type(e).__name__}: {str(e)[:400]}"
             (logs / f"round-{r}.json").write_text(json.dumps(record, indent=1, default=str))   # kept even if the re-check fails
+            by_id = {f.id: f for f in findings}
+            unfixable |= {by_id[x["finding_id"]].key() for x in record["fixes"]
+                          if x.get("status") == "not_fixable" and x.get("finding_id") in by_id}
             after = gather(repo, kdb)
             gone = {f.key() for f in findings} - {f.key() for f in after}
             record["after"] = [f.model_dump(exclude={"evidence"}) for f in after]
@@ -360,6 +368,12 @@ def improve(repo: Path, kdb: Path, config_path: Path, rounds: int = 3, min_credi
         _append_md(md, record)
         history.append(record)
         if record["result"] == "no findings" or record["result"].startswith("stopped"):
+            break
+        if findings and all(f.key() in unfixable for f in findings):   # nothing left the agent can act on: say so, stop
+            history.append({"round": r + 1, "result": "stopped: only findings the agent judged not fixable remain"})
+            _append_md(md, {"round": r + 1, "started": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                            "result": "stopped: only findings the agent judged not fixable remain",
+                            "findings": [f.model_dump() for f in findings]})
             break
     return history
 
