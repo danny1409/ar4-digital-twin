@@ -76,3 +76,9 @@
 - links/link-4.md#length: 222.63 mm from dh_d
 - links/link-5.md#length: 25.4 mm from stub
 - links/link-6.md#length: 41 mm from dh_d
+
+## 2026-12-02
+- ingested /documents/ar4-dh.xlsm: 12 quantities into 6 pages (joints/j1.md, joints/j2.md, joints/j3.md, joints/j4.md, joints/j5.md, joints/j6.md)
+- ingested /documents/aluminum-6061-t6.pdf: 1 quantities into 1 pages (materials/aluminum-6061-t6.md)
+- materials/aluminum-6061-t6.md#density: 27 g/cm^3 replaced by 2.7 g/cm^3 from aluminum-6061-t6-p1-aca27a
+- ingested /documents/ar4-dh.xlsm: 1 quantities into 1 pages (joints/j2.md)

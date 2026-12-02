@@ -1,0 +1,107 @@
+{
+ "round": 1,
+ "started": "2026-12-02T13:42:29",
+ "findings": [
+  {
+   "id": "F1",
+   "source": "okf-validate",
+   "rule": "ar4.required",
+   "where": "joints/j3.md",
+   "message": "a Joint needs the quantity upper_limit",
+   "evidence": "{\"rule\": \"ar4.required\", \"level\": \"error\", \"path\": \"joints/j3.md\", \"message\": \"a Joint needs the quantity upper_limit\"}"
+  },
+  {
+   "id": "F2",
+   "source": "twin-sync",
+   "rule": "sync.value",
+   "where": "cad/link-2.FCStd",
+   "message": "row 1 (/links/link-2.md#length): the sheet has 300 mm but the kDB has 305 mm",
+   "evidence": "{\"level\": \"error\", \"rule\": \"sync.value\", \"path\": \"cad/link-2.FCStd\", \"message\": \"row 1 (/links/link-2.md#length): the sheet has 300 mm but the kDB has 305 mm\"}"
+  },
+  {
+   "id": "F3",
+   "source": "twin-check",
+   "rule": "build",
+   "where": "build.py",
+   "message": "KdbError: joints/j3.md has no quantity upper_limit; it has total_reduction, example_q, dh_theta, dh_alpha, dh_d, dh_a, dh_theta_offset, lower_limit, velocity_limit, effort_limit",
+   "evidence": "{\"level\": \"error\", \"rule\": \"build\", \"path\": \"build.py\", \"message\": \"KdbError: joints/j3.md has no quantity upper_limit; it has total_reduction, example_q, dh_theta, dh_alpha, dh_d, dh_a, dh_theta_offset, lower_limit, velocity_limit, effort_limit\"}"
+  },
+  {
+   "id": "F4",
+   "source": "sanity",
+   "rule": "value.not-in-quote",
+   "where": "materials/aluminum-6061-t6.md#density",
+   "message": "density is 27 but its source aluminum-6061-t6-p1-aca27a states [2.7]",
+   "evidence": "{\"id\": \"aluminum-6061-t6-p1-aca27a\", \"resource\": \"/documents/aluminum-6061-t6.pdf\", \"page\": 1, \"quote\": \"2.7 g/cc\", \"bbox\": [213.88, 129.75, 249.05, 139.75]}"
+  },
+  {
+   "id": "F5",
+   "source": "sanity",
+   "rule": "tool.failed",
+   "where": "scripts/twin_facts.py",
+   "message": "         ^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/opt/conda/lib/python3.11/site-packages/twin_tools/kdb.py\", line 108, in si\n    raise KdbError(f\"{page} has no quantity {name}; it has {', '.join(found) or 'none'}\")\ntwin_tools.kdb.KdbError: joints/j3.md has no quantity upper_limit; it has total_reduction, example_q, dh_theta, dh_alpha, dh_d, dh_a, dh_theta_offset, lower_limit, velocity_limit, effort_limit\n",
+   "evidence": ""
+  }
+ ],
+ "credit_left_usd": 9.861738542,
+ "fixes": [
+  {
+   "finding_id": "F1",
+   "status": "applied",
+   "action": "rewrite_joint_limits \u2014 re-parsed every joint's range string from the DH workbook; joints/j3.md now has upper_limit: 52 deg cited to ar4-dh.xlsm Sheet1!A6 (\"J3 * ( -89 / 52 )\"), alongside lower_limit -89 deg from the same cell.",
+   "reason": "A missing joint limit is fixed by rewriting limits from the DH workbook's range strings, not by typing a number; the upper bound 52 comes from the cell the joint already cites."
+  },
+  {
+   "finding_id": "F2",
+   "status": "applied",
+   "action": "Re-read ar4-dh.xlsm Sheet1!E14 (still 305 mm, so the kDB length of 305 mm via /joints/j2.md#dh_a is correct), then rebuild_link_cad link-2 (expected size 305 x 25.4 x 25.4 mm, 20879.1 mm^3) and assemble_and_guisave.",
+   "reason": "twin-sync sync.value means the CAD document had drifted from the kDB (300 mm vs 305 mm); the kDB value is confirmed against its cited cell, so the fix is to rebuild the link document from the kDB and re-assemble/save with GUI FreeCAD."
+  },
+  {
+   "finding_id": "F3",
+   "status": "applied",
+   "action": "rewrite_joint_limits \u2014 j3 now exposes upper_limit, so the build's KdbError on joints/j3.md no longer applies; recheck shows the build error gone.",
+   "reason": "The build failure was a direct consequence of the missing joint limit; supplying the limit from the DH range string removes the missing-quantity error."
+  },
+  {
+   "finding_id": "F4",
+   "status": "applied",
+   "action": "reingest aluminum-6061-t6.pdf page 1 \u2014 density replaced with 2.7 g/cm^3 as stated in the quoted text (\"2.7 g/cc\").",
+   "reason": "The kDB value (27 g/cm^3) did not match its cited source (2.7 g/cc), so the document it cites was re-read and the value replaced with what the document states."
+  },
+  {
+   "finding_id": "F5",
+   "status": "applied",
+   "action": "rewrite_joint_limits \u2014 the joints/j3.md upper_limit quantity now exists, so scripts/twin_facts.py's kdb.si('upper_limit') lookup succeeds; recheck reports no tool failure.",
+   "reason": "The tool crash was caused by the same missing upper_limit quantity as F1/F3, fixed at its source rather than by patching the script."
+  },
+  {
+   "finding_id": "mass.gap",
+   "status": "not_fixable",
+   "action": "nothing",
+   "reason": "Reported by recheck after the fixes: the twin's 0.268 kg vs the manual's 12.25 kg (AR4-MK4-Robot-Manul-1.1.pdf p360). No allowed tool can fix it \u2014 it needs per-body component masses and/or a weight breakdown (e.g. a CAD mass model with material densities, or a manual bill of materials with component weights), and no such source document exists in kdb/documents/."
+  }
+ ],
+ "usage": {
+  "requests": 8,
+  "input_tokens": 56327,
+  "output_tokens": 2598
+ },
+ "after": [
+  {
+   "id": "F1",
+   "source": "sanity",
+   "rule": "mass.gap",
+   "where": "twin/build.py (all bodies)",
+   "message": "the twin weighs 0.268 kg; the manual states 12.25 kg (/documents/AR4-MK4-Robot-Manul-1.1.pdf p360: \"Robot weight (aluminum) \u2013 27lbs (12.25kg)\")"
+  }
+ ],
+ "resolved": [
+  "F1",
+  "F2",
+  "F3",
+  "F4",
+  "F5"
+ ],
+ "result": "5 of 5 findings resolved, 1 remain"
+}
