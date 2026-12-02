@@ -209,24 +209,33 @@ def make_agent(cfg: Config) -> Agent[Deps, Fixes]:
         if not doc.is_file():
             return f"no document {document}"
         cfg = _config(ctx.deps.config_path)
-        found = await _in_thread(lambda: ingest.ingest(ctx.deps.kdb, doc, cfg,
-                                                       pages=pages.parse_pages(pdf_pages) if pdf_pages else None,
-                                                       cells=pages.parse_cells(cells) if cells else None))
+        try:
+            found = await _in_thread(lambda: ingest.ingest(ctx.deps.kdb, doc, cfg,
+                                                           pages=pages.parse_pages(pdf_pages) if pdf_pages else None,
+                                                           cells=pages.parse_cells(cells) if cells else None))
+        except Exception as e:                                       # a failed tool is an answer for the agent, not a crash
+            return f"reingest failed: {type(e).__name__}: {str(e)[:300]}"
         return f"{len(found.from_text)} quantities from text, {len(found.from_cells)} from cells"
 
     @agent.tool
     def rewrite_joint_limits(ctx: RunContext[Deps]) -> list[str]:
         """Re-parse every joint's lower and upper limit from the DH workbook's range strings, cited per cell."""
         doc, sheet, first, last = LIMITS
-        return limits.write_ranges(ctx.deps.kdb, ctx.deps.kdb / "documents" / doc, sheet, first, last)
+        try:
+            return limits.write_ranges(ctx.deps.kdb, ctx.deps.kdb / "documents" / doc, sheet, first, last)
+        except Exception as e:
+            return [f"rewrite_joint_limits failed: {type(e).__name__}: {str(e)[:300]}"]
 
     @agent.tool
     def derive(ctx: RunContext[Deps], what: Literal["dh-offsets", "link-dims", "gripper-derive", "effort-limits"]) -> list[str]:
         """Re-write derived quantities as formulas over cited values."""
         k = ctx.deps.kdb
-        return {"dh-offsets": lambda: dh.derive_theta_offsets(k), "link-dims": lambda: dims.derive_link_dims(k),
-                "gripper-derive": lambda: gripper.derive_gripper(k),
-                "effort-limits": lambda: effort.derive_effort_limits(k, EFFORT_RULES)}[what]()
+        try:
+            return {"dh-offsets": lambda: dh.derive_theta_offsets(k), "link-dims": lambda: dims.derive_link_dims(k),
+                    "gripper-derive": lambda: gripper.derive_gripper(k),
+                    "effort-limits": lambda: effort.derive_effort_limits(k, EFFORT_RULES)}[what]()
+        except Exception as e:
+            return [f"derive {what} failed: {type(e).__name__}: {str(e)[:300]}"]
 
     @agent.tool
     async def rebuild_link_cad(ctx: RunContext[Deps], link: str) -> str:
@@ -239,7 +248,10 @@ def make_agent(cfg: Config) -> Agent[Deps, Fixes]:
             tools = freecad.toolset(_freecad_command(ctx.deps.config_path), cwd=str(ctx.deps.repo))
             return cad.build_part(cad.make_agent(model_from(cfg), tools, settings(cfg)), ctx.deps.repo, ctx.deps.kdb, page)
 
-        return (await _in_thread(build)).model_dump_json()
+        try:
+            return (await _in_thread(build)).model_dump_json()
+        except Exception as e:
+            return f"rebuild_link_cad failed: {type(e).__name__}: {str(e)[:300]}"
 
     @agent.tool
     async def rebuild_gripper_cad(ctx: RunContext[Deps], part: Literal["base", "jaw1", "jaw2"]) -> str:
@@ -251,7 +263,10 @@ def make_agent(cfg: Config) -> Agent[Deps, Fixes]:
             return gripper_cad.build_part(gripper_cad.make_agent(model_from(cfg), tools, part, settings(cfg)), ctx.deps.repo,
                                           ctx.deps.kdb, part)
 
-        return (await _in_thread(build)).model_dump_json()
+        try:
+            return (await _in_thread(build)).model_dump_json()
+        except Exception as e:
+            return f"rebuild_gripper_cad failed: {type(e).__name__}: {str(e)[:300]}"
 
     @agent.tool
     def assemble_and_guisave(ctx: RunContext[Deps]) -> str:
@@ -326,11 +341,14 @@ def improve(repo: Path, kdb: Path, config_path: Path, rounds: int = 3, min_credi
         else:
             agent = make_agent(cfg)
             prompt = "Findings:\n" + "\n".join(json.dumps(f.model_dump()) for f in findings)
-            run = agent.run_sync(prompt, deps=Deps(repo=repo, kdb=kdb, config_path=config_path),
-                                 usage_limits=UsageLimits(request_limit=request_limit))
-            record["fixes"] = [f.model_dump() for f in run.output.fixes]
-            usage = run.usage() if callable(run.usage) else run.usage          # a method or a property, by version
-            record["usage"] = {k: getattr(usage, k, None) for k in ("requests", "input_tokens", "output_tokens")}
+            try:
+                run = agent.run_sync(prompt, deps=Deps(repo=repo, kdb=kdb, config_path=config_path),
+                                     usage_limits=UsageLimits(request_limit=request_limit))
+                record["fixes"] = [f.model_dump() for f in run.output.fixes]
+                usage = run.usage() if callable(run.usage) else run.usage      # a method or a property, by version
+                record["usage"] = {k: getattr(usage, k, None) for k in ("requests", "input_tokens", "output_tokens")}
+            except Exception as e:                                     # logged, and the round is still re-checked
+                record["fixes"], record["error"] = [], f"{type(e).__name__}: {str(e)[:400]}"
             (logs / f"round-{r}.json").write_text(json.dumps(record, indent=1, default=str))   # kept even if the re-check fails
             after = gather(repo, kdb)
             gone = {f.key() for f in findings} - {f.key() for f in after}
