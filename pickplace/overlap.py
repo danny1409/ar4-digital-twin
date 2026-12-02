@@ -62,8 +62,9 @@ class Overlap:
                                            dtype=torch.float32, device=device)     # in link 6's frame
         self.outer = BOX_INNER / 2 + BOX_WALL_THICKNESS
 
-    def __call__(self, arm_q: torch.Tensor, cube: torch.Tensor, box: torch.Tensor) -> torch.Tensor:
-        """True for each start that fails the test. arm_q (k, 6), cube (k, 3) x y yaw, box (k, 2) x y."""
+    def __call__(self, arm_q: torch.Tensor, cube: torch.Tensor, box: torch.Tensor, arm_cube: bool = True) -> torch.Tensor:
+        """True for each start that fails the test. arm_q (k, 6), cube (k, 3) x y yaw, box (k, 2) x y. A place start holds
+        the cube between the jaws on purpose, so it passes arm_cube=False and the arm is tested against the table and box."""
         k = arm_q.shape[0]
         T = fk_batch(self.arm, arm_q)
         world = []
@@ -77,7 +78,8 @@ class Overlap:
         c, s = torch.cos(cube[:, 2]), torch.sin(cube[:, 2])
         rel = pts[:, :, :2] - cube[:, None, :2]
         lx, ly = c[:, None] * rel[..., 0] + s[:, None] * rel[..., 1], -s[:, None] * rel[..., 0] + c[:, None] * rel[..., 1]
-        bad |= ((lx.abs() < h) & (ly.abs() < h) & (pts[:, :, 2] < TABLE_Z + CUBE_EDGE + MARGIN)).any(-1)     # the arm in the cube
+        if arm_cube:
+            bad |= ((lx.abs() < h) & (ly.abs() < h) & (pts[:, :, 2] < TABLE_Z + CUBE_EDGE + MARGIN)).any(-1)     # the arm in the cube
         inbox = ((pts[:, :, 0] - box[:, None, 0]).abs() < self.outer + MARGIN) & ((pts[:, :, 1] - box[:, None, 1]).abs() < self.outer + MARGIN) \
             & (pts[:, :, 2] < TABLE_Z + BOX_WALL_HEIGHT + MARGIN)
         bad |= inbox.any(-1)                                     # the arm in the box

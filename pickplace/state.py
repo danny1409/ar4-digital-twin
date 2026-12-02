@@ -75,6 +75,17 @@ def reset(sim: Sim, ids: torch.Tensor, arm_q: torch.Tensor, cube_xy_yaw: torch.T
     sim.opening[ids] = 1.0
 
 
+def reset_rows(sim: Sim, ids: torch.Tensor, rows: torch.Tensor, jaws_closed: bool = True) -> None:
+    """Put worlds `ids` in recorded states: rows are full joint_q rows (arm, jaws, cube, box), everything at rest. The jaw
+    drives are commanded closed, as they were when pick held the cube, and every target is where its joint is."""
+    sim.joint_q[ids] = rows
+    sim.joint_qd[ids] = 0.0
+    sim.sync()
+    sim.target[sim.arm_idx[ids]] = rows[:, :6]
+    sim.target[sim.jaw_idx[ids]] = 0.0 if jaws_closed else rows[:, 6:8]
+    sim.opening[ids] = 0.0 if jaws_closed else 1.0
+
+
 def sample(sim: Sim, n: int, seed: int) -> tuple[torch.Tensor, torch.Tensor]:
     """n cube (x, y, yaw) and box (x, y) draws from the course's sampler."""
     cube, box = sample_placements(np.random.default_rng(seed), n)

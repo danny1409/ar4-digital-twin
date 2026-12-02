@@ -14,6 +14,20 @@ from twin_tools.kdb import si
 GRIPPER = "grippers/gripper.md"
 
 
+def _log(R: np.ndarray) -> np.ndarray:
+    """The rotation vector (axis * angle) of R; unlike the skew part alone it does not vanish as the angle nears 180 degrees."""
+    cos = np.clip((np.trace(R) - 1.0) / 2.0, -1.0, 1.0)
+    angle = np.arccos(cos)
+    skew = np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]])
+    if angle < 1e-6:
+        return 0.5 * skew
+    if np.pi - angle < 1e-4:                      # about 180 degrees: the axis from the symmetric part
+        M = (R + np.eye(3)) / 2.0
+        axis = M[:, np.argmax(np.diag(M))]
+        return angle * axis / np.linalg.norm(axis)
+    return angle * skew / (2.0 * np.sin(angle))
+
+
 class Arm:
     def __init__(self):
         self.rows = [dh.row(f"joints/j{n}.md") for n in range(1, 7)]
@@ -34,8 +48,7 @@ class Arm:
         cur = self.fk(q)
         pos = target[:3, 3] - cur[:3, 3]
         R = target[:3, :3] @ cur[:3, :3].T
-        rot = 0.5 * np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]])  # small-angle axis of R
-        return np.concatenate([pos, rot])
+        return np.concatenate([pos, _log(R)])
 
     def jacobian(self, q, eps: float = 1e-6) -> np.ndarray:
         base = self.fk(q)
@@ -45,20 +58,26 @@ class Arm:
             dq[i] += eps
             cur = self.fk(dq)
             J[:3, i] = (cur[:3, 3] - base[:3, 3]) / eps
-            R = cur[:3, :3] @ base[:3, :3].T
-            J[3:, i] = 0.5 * np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]]) / eps
+            J[3:, i] = _log(cur[:3, :3] @ base[:3, :3].T) / eps
         return J
 
     def ik(self, target: np.ndarray, q0, iterations: int = 200, damping: float = 0.02, tol: float = 1e-4):
         """(q, converged) near q0, clipped to the joint limits. The orientation error is weighted like the position's."""
         q = np.clip(np.array(q0, dtype=float), self.lower, self.upper)
+        err = self.pose_error(q, target)
+        lam = damping**2
         for _ in range(iterations):
-            err = self.pose_error(q, target)
             if np.linalg.norm(err[:3]) < tol and np.linalg.norm(err[3:]) < 1e-3:
                 return q, True
             J = self.jacobian(q)
-            step = J.T @ np.linalg.solve(J @ J.T + damping**2 * np.eye(6), err)
-            q = np.clip(q + np.clip(step, -0.3, 0.3), self.lower, self.upper)
+            step = J.T @ np.linalg.solve(J @ J.T + lam * np.eye(6), err)
+            cand = np.clip(q + np.clip(step, -0.3, 0.3), self.lower, self.upper)
+            cand_err = self.pose_error(cand, target)
+            if np.linalg.norm(cand_err) < np.linalg.norm(err):   # a step that helps: accept it and trust the model more
+                q, err = cand, cand_err
+                lam = max(lam * 0.5, 1e-6)
+            else:                                                 # one that does not: damp harder and retry
+                lam = min(lam * 4.0, 10.0)
         err = self.pose_error(q, target)
         return q, bool(np.linalg.norm(err[:3]) < 2e-3 and np.linalg.norm(err[3:]) < 2e-2)
 

@@ -202,6 +202,14 @@ class Sim:
         newton.eval_fk(self.model, self.states[0].joint_q, self.states[0].joint_qd, self.states[0])
         self.states[1].assign(self.states[0])
 
+    def set_world_gravity(self, off: torch.Tensor) -> None:
+        """Gravity off in the worlds where `off` is true (the guide closes the jaws weightless), on in the rest. model.gravity
+        holds one vector per world, so worlds that are reset at different times can have different gravity."""
+        g = wp.to_torch(self.model.gravity)
+        g[: self.n] = torch.where(off[:, None], torch.zeros(1, 3, device=self.device),
+                                  torch.tensor(self._gravity, device=self.device)[None, :])
+        self.solver.notify_model_changed(newton.ModelFlags.MODEL_PROPERTIES)
+
     def set_gravity(self, on: bool) -> None:
         """Gravity on or off in every world (the guide closes the jaws with it off). The captured graph reads the array."""
         self.model.set_gravity(self._gravity if on else (0.0, 0.0, 0.0))
