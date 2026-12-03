@@ -38,9 +38,14 @@ This is the README diagram's "findings to fix" arrow, run by the project's own a
    and its reach against the manual's reach (both p360, quotes confirmed on the page by `scripts/twin_facts.py`).
 2. **Fix.** The findings go to a Pydantic AI agent on the model in `starter/kdb.toml` (DeepSeek through OpenRouter). Its
    tools are the ones that made the twin: re-ingesting a document into the kDB with citations, the derive commands
-   (formulas over cited values), rebuilding a link or gripper document in FreeCAD over MCP, re-assembling and GUI-saving.
-   It never types a number into the kDB. It applies one fix per finding, or marks it not fixable and says what source
-   would be needed.
+   (formulas over cited values), citing a manual sentence for where a motor is bolted, rebuilding a link or gripper
+   document in FreeCAD over MCP, re-assembling and GUI-saving. It never types a number into the kDB. It applies one fix
+   per finding, or marks it not fixable and says what source would be needed. **The tools depend on the finding**, in
+   code, not only in the prompt: each round runs the agent once per group, and FreeCAD findings (twin-sync) get only the
+   FreeCAD tools while every other finding (kDB, twin-check, mass, motors) gets only the kDB tools, so a mass or motor
+   fix cannot write a CAD document. A rebuilt link document must also match its own page's tube volume, must be written
+   during that run, goes only to the link that was asked for, and is put back if twin-sync then finds it out of sync.
+   Tools that write the same files run one at a time.
 3. **Re-check and repeat** up to `--rounds` (default 3); it stops when no findings remain, when only findings it has
    judged not fixable remain, or when the OpenRouter key has less than `--min-credit` USD left.
 4. **Log.** `logs/improve/round-N.json` and `logs/improve/log.md`: each finding, the agent's change and reason, and
@@ -54,13 +59,24 @@ from the workbook cell, and rebuilt link-2 in FreeCAD from the kDB, then re-asse
 gone. Round 2 judged the remaining mass gap not fixable; round 3 stopped. The repaired kDB is the original one, and
 `scripts/precheck.sh` passes on it. The rounds cost under one cent of credit.
 
-**On this twin** ([docs/improve-main/](docs/improve-main/log.md)) the one finding is the mass gap: 0.269 kg against the
-manual's 12.25 kg. The agent marks it not fixable: no allowed document gives the motors', gearboxes' or links' masses or
-solid volumes.
+**On this twin, before motors** ([docs/improve-main/](docs/improve-main/log.md)) the one finding was the mass gap:
+0.269 kg against the manual's 12.25 kg, judged not fixable.
+
+**Motor bodies** ([docs/improve-motors/](docs/improve-motors/log.md), branch `motor-bodies`). With the six motors'
+StepperOnline product pages in `kdb/documents/`, the checks report each motor missing from the twin. In one round the
+agent re-read each product page (net `Weight`, frame size, body length or motor plus gearbox length; never a gross
+weight), found in the manual where each motor's housing is bolted and cited that sentence, then derived the bodies. The
+J1, J3, J4, J5 and J6 masses are the stated net weights (602, 694, 338, 450 and 380 g). J2's page states no weight, so its
+mass is a kDB formula: the mean bulk density of the geared units with weights (J1, J3, J4, J6: weight / (frame² ×
+length), 3875 kg/m³) times J2's 57 × 57 × 128 mm envelope, **1.611 kg**. Each motor sits on the link its housing is
+bolted to (manual p73 base, p117 link-1, p130 link-2, p162 link-3, p161 link-4, p192 link-5). The twin went from
+0.269 kg to **4.344 kg against 12.25 kg**; the agent judged the rest not fixable (see Shortcuts). No CAD document
+changed (`git diff --stat cad` is empty, twin-sync has no findings) and `scripts/precheck.sh` passes. The round cost
+about 0.46 M input tokens.
 
 **What it can fix:** a cited value that differs from its quote or cell, a missing or wrong quantity its document states, a
-derived quantity (limits, DH offsets, link dimensions, gripper values, effort limits), a CAD document out of sync with the
-kDB or saved without the GUI. **What it cannot fix:** anything that needs a source the project does not have (the mass gap,
+derived quantity (limits, DH offsets, link dimensions, gripper values, effort limits, motor bodies), a motor without a
+body when its product page is present, a CAD document out of sync with the kDB or saved without the GUI. **What it cannot fix:** anything that needs a source the project does not have (the mass gap,
 real link shapes), errors in `twin/build.py` or in our own code, and a wrong value whose wrong quote was cited (the quote
 check only compares a value with its own source).
 
@@ -81,8 +97,17 @@ check only compares a value with its own source).
 - **Links are placeholder tubes**: every link is the one citable cross-section (the J4 shaft tube, 1 in OD, 0.035 in
   wall), as long as its DH offset; links with no offset and the base are short stubs; link-1 is cut back 6 mm so it
   clears the table. Real link shapes are not modeled.
-- **No motor, gearbox or base bodies**: the arm is about **0.15 kg against the manual's 12.25 kg** (gripper 0.118 kg
-  more). The effort limits are the real motors', so the twin is far lighter for its torques than the real arm.
+- **Motor bodies are kDB-bound primitives in `build.py`**, not CAD documents: one box per motor, frame × frame ×
+  length, with a density from the mount link's page (`jN_motor_density`) so density × volume is the motor's cited
+  mass. twin-sync compares only the link documents, so the links' CAD is untouched. The manual says which part each
+  motor bolts to but not where on it (that is only in the photos), so each box is **centred on the axis of the joint it
+  drives**, its length along that axis, and it **carries mass and inertia only, with no collision shape**. J5's box is
+  its 48 mm motor; its 200 mm lead screw is in the stated weight but not in the box. J2's mass is the bulk-density
+  formula above, not a stated weight.
+- **The twin weighs 4.344 kg against the manual's 12.25 kg** (arm and base 4.226 kg, gripper 0.118 kg). The 7.9 kg
+  left is what has no allowed source: the link structure is the placeholder 1 in aluminium tube (about 0.15 kg in all)
+  where the real arm has machined aluminium housings and arms; and bearings, fasteners, belts and pulleys, the J5
+  housing, wiring and the 3D-printed covers are not modeled. Bearings and hardware are a later step.
 - **Simplified gripper**: three boxes; each simulated jaw is half the measured part's thickness, both jaws use jaw 1's
   size, and the closed jaws are **2 mm apart** (a placeholder typed in `twin/build.py`). The gripper's mounting at link
   6's flange is an assumption. The gripper documents in `cad/gripper/` carry the measured sizes.
@@ -97,8 +122,10 @@ check only compares a value with its own source).
   PDF; the PETG density from a filament seller's technical data sheet; the servo's torque and speed from the maker's
   product specification. The aluminum alloy itself is a choice (the manual says only "aluminum"); PETG's 50% infill is
   not modeled (solid parts, so its mass is an upper bound).
-- **J5's part number does not match the manual**: the datasheet ingested is the one Stepperonline's AR4 package lists
-  (`17E19S1684MB4-200RS-AR4`), not the manual's `17LS19-1684E-200G-AR4`.
+- **J5's two sources are different parts**: its holding torque is from the datasheet Stepperonline's AR4 package lists
+  (`17E19S1684MB4-200RS-AR4`); its mass and size are from the product page of the manual's own part
+  (`17LS19-1684E-200G-AR4`, parts list p48), which Stepperonline marks discontinued.
+- **Product pages are web pages printed to PDF** (the motors' Description tabs), cited like datasheets.
 - **J5's effort limit has no efficiency factor** (a lead screw has no rated efficiency), so it is an upper bound; the
   other motor-bound limits use holding torque, a standstill figure that overstates torque at speed.
 - **Chosen or derived values**: d6 = 41 mm from the DH workbook where the manual's image shows 36.25; the DH theta
@@ -108,7 +135,7 @@ check only compares a value with its own source).
 ### Not implemented
 
 - The live browser viewer (`watch.py --live` with ViewerViser); videos are recorded instead.
-- Real link shapes, and motor, gearbox and base bodies (masses not stated in the allowed documents).
+- Real link shapes, bearings and hardware (masses not stated in the allowed documents); motors are boxes, not CAD.
 - An articulated CAD assembly.
 - The scripted controller's numbers in NOTES.md predate an IK fix and have not been re-measured (marked there).
 
