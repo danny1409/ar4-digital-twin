@@ -72,8 +72,22 @@ pick-failure videos are produced locally by the same script.
   and rewrote the 23 MB annotated manual concurrently; the damaged copy made okf-ground run for over 25 minutes. Now
   kDB-writing tools take one lock, the highlight is written to a temporary copy that must read back before it replaces
   the annotated manual, and each check has a 900 s timeout.
-- **Skills.** `skills/pick.pt` and `skills/place.pt` were trained on the twin without motors; they are retrained on this
-  twin before the branch is merged. `v1-submission` stays the fallback.
+- **Skills.** `skills/pick.pt` and `skills/place.pt` were trained on the twin without motors; on this twin they score
+  pick 5.5%, chained 4.1% (512 validation episodes; place still lands 95% of its handovers). The added load sags the
+  shoulder about 1° under the position gains (load / stiffness), which the grader's gains share, so the skills are
+  retrained rather than the gains changed.
+- **Retraining plan.** Pick warm-starts from iteration 700 on two seeds: seed 3 on the laptop (`runs/pick-motors`), seed
+  4 on Colab (`colab/train_pick.ipynb`), each screened on validation seed 12345. The pick is the one that chains better
+  with place 575 on the second validation seed (54321). Then the handover bank is re-recorded with that pick on this twin
+  (the v1 bank kept as `runs/handover_bank-v1.pt`), and place warm-starts from 575 on the new bank, selected by chained
+  score with the chosen pick. The practice seed is used once, on the final pair.
+- **Merge rule, fixed before any result.** The deciding number is the final pair's chained score on 2048 episodes of the
+  second validation seed (54321) with the executor and judge, the measure v1 has as 73.0% (512 episodes would be about
+  ±2 points noisier; v1's 71.7% is a practice-seed number and is not the comparison).
+  **At or above 65%** (above the course's 63% reference): merge `motor-bodies` into `main` and submit it. **Below 65%:**
+  submit `v1-submission`, keep `motor-bodies` pushed as documented work ("the agent found and fixed the mass gap;
+  retraining on the heavier twin reached X%"). The practice-seed number is reported either way and does not change the
+  decision.
 
 ## Results (updated as the runs finish)
 
