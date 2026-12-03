@@ -45,6 +45,50 @@ should the repository be shared for grading?
 `media/chain-successes.gif` shows four **selected** successes, not a random sample; the first-four-worlds and the
 pick-failure videos are produced locally by the same script.
 
+## Motor bodies (branch `motor-bodies`, through `twin improve`)
+
+- **Sources.** The six StepperOnline product pages (Description tab printed to PDF), in `kdb/documents/jN-*-product-page.pdf`.
+  Net `Weight:` lines: J1 602 g, J3 694 g, J4 338 g, J5 450 g, J6 0.38 kg; J2's page has none. No page states a gross weight.
+  The motor-step workbook has no mass, weight or kg cells. J5's page is the manual's part (p48, `17LS19-1684E-200G-AR4`),
+  not the replacement whose datasheet gave J5's holding torque.
+- **Envelope.** frame × frame × `body_length`, or `motor_length + gearbox_length` where no body length is stated (J2
+  128 mm, J3 106 mm; J3's comparison table says 110.5 mm, which the agent was told not to read), or `motor_length` for the
+  lead-screw motor (J5, 48 mm).
+- **J2's mass** = mean of weight / envelope over the geared units with weights (J1 3430, J3 3712, J4 4355, J6 4003 kg/m³;
+  mean 3875) × 57 × 57 × 128 mm = 1.611 kg, as a formula on `motors/j2.md`.
+- **Mounts**, cited per motor: J1 base (p73 "Install motor assembly onto base"), J2 link-1 (p117 "...J2 motor mount plate
+  to the J1 base platform"), J3 link-2 (p130 "Secure J3 motor assembly to J2 arm"), J4 link-3 (p162, the J4 motor mount
+  block; the sentence does not name the housing, so link-3 is the agent's reading of the assembly order), J5 link-4 (p161
+  "secure J5 motor mount to J4 tube"), J6 link-5 (p192 "Install J6 motor into J6 housing").
+- **In the twin.** One box per motor on its mount link, centred on the driven joint's axis, mass only (no collision), its
+  density `jN_motor_density` on the link page (twin-check traces a link's shape densities to that page). Total 4.344 kg
+  against 12.25 kg; per body: base 0.607, link-1 1.643, link-2 0.750, link-3 0.343, link-4 0.491, link-5 0.385 kg.
+- **Two failed attempts, and the code fixes they led to.** (1) The agent also rebuilt link CAD documents for a mass finding;
+  link-5's mesh came back with link-4's size. The CAD agent's validator copied whatever mesh the agent named, to the link
+  the agent named, checked only against the agent's own expectation, and `.home/out/` still held older builds. Now the
+  file goes only to the link asked for, must be written during the run, must match its own page's tube volume, and is put
+  back if twin-sync then fails; and the fix agent's tools are chosen per finding group in code (FreeCAD tools only for
+  twin-sync findings). (2) The six mount citations ran in parallel (Pydantic AI runs one response's tool calls at once)
+  and rewrote the 23 MB annotated manual concurrently; the damaged copy made okf-ground run for over 25 minutes. Now
+  kDB-writing tools take one lock, the highlight is written to a temporary copy that must read back before it replaces
+  the annotated manual, and each check has a 900 s timeout.
+- **Skills.** `skills/pick.pt` and `skills/place.pt` were trained on the twin without motors; on this twin they score
+  pick 5.5%, chained 4.1% (512 validation episodes; place still lands 95% of its handovers). The added load sags the
+  shoulder about 1° under the position gains (load / stiffness), which the grader's gains share, so the skills are
+  retrained rather than the gains changed.
+- **Retraining plan.** Pick warm-starts from iteration 700 on two seeds: seed 3 on the laptop (`runs/pick-motors`), seed
+  4 on Colab (`colab/train_pick.ipynb`), each screened on validation seed 12345. The pick is the one that chains better
+  with place 575 on the second validation seed (54321). Then the handover bank is re-recorded with that pick on this twin
+  (the v1 bank kept as `runs/handover_bank-v1.pt`), and place warm-starts from 575 on the new bank, selected by chained
+  score with the chosen pick. The practice seed is used once, on the final pair.
+- **Merge rule, fixed before any result.** The deciding number is the final pair's chained score on 2048 episodes of the
+  second validation seed (54321) with the executor and judge, the measure v1 has as 73.0% (512 episodes would be about
+  ±2 points noisier; v1's 71.7% is a practice-seed number and is not the comparison).
+  **At or above 65%** (above the course's 63% reference): merge `motor-bodies` into `main` and submit it. **Below 65%:**
+  submit `v1-submission`, keep `motor-bodies` pushed as documented work ("the agent found and fixed the mass gap;
+  retraining on the heavier twin reached X%"). The practice-seed number is reported either way and does not change the
+  decision.
+
 ## Results (updated as the runs finish)
 
 | Skill | Selected by | Validation seed 12345 | Practice seed 30000 (512 episodes, once) | Status |

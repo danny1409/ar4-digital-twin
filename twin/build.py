@@ -89,6 +89,28 @@ def _add_gripper(builder: newton.ModelBuilder, parent: int, xform: wp.transform)
     return wp.transform_multiply(base_xform, at(0.0, base_h[2] * 2 + jaw_h[2]))  # midway along the jaws
 
 
+def _add_motors(builder: newton.ModelBuilder, bodies: list[int], frames: list[np.ndarray]) -> None:
+    """Each motor whose page names its mount, as a box on that link: frame_size x frame_size x envelope_length, at the
+    density the link page derives so density x volume is the motor's body_mass. The manual says which link a motor is
+    bolted to but not where on it, so the box is centred on the axis of the joint it drives (frame n-1), its length
+    along that axis. It carries mass only: it has no collision shape, since its place is assumed (NOTES.md)."""
+    for n in range(1, 7):
+        page = f"motors/j{n}.md"
+        try:
+            mount = kdb.page(page)[0].get("mount")
+        except kdb.KdbError:
+            continue
+        if not mount:
+            continue
+        label = mount.lstrip("/").removeprefix("links/").removesuffix(".md")
+        i = LINKS.index(label)
+        cfg = newton.ModelBuilder.ShapeConfig(density=si(f"links/{label}.md", f"j{n}_motor_density"),
+                                              has_shape_collision=False, has_particle_collision=False)
+        at = np.linalg.inv(frames[i]) @ frames[n - 1]  # joint n's axis frame in the mount link's frame, at q = 0
+        builder.add_shape_box(bodies[i], xform=_transform(at), hx=si(page, "frame_size") / 2, hy=si(page, "frame_size") / 2,
+                              hz=si(page, "envelope_length") / 2, cfg=cfg, label=f"j{n}_motor")
+
+
 def build(builder: newton.ModelBuilder) -> None:
     rows = [dh.row(f"joints/j{n}.md") for n in range(1, 7)]
     frames = dh.frames(rows, [0.0] * 6)  # frame n at q = 0, in the world
@@ -99,6 +121,7 @@ def build(builder: newton.ModelBuilder) -> None:
         cfg = newton.ModelBuilder.ShapeConfig(density=_density_of(f"links/{label}.md"))
         builder.add_shape_mesh(body, mesh=newton.Mesh(vertices, indices), cfg=cfg)
         bodies.append(body)
+    _add_motors(builder, bodies, frames)
     builder.add_joint_fixed(-1, bodies[0], label="base_mount")  # the base is welded to the world
     for n in range(1, 7):
         page = f"joints/j{n}.md"
