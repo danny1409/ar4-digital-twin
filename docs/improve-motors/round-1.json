@@ -1,0 +1,143 @@
+{
+ "round": 1,
+ "started": "2026-12-02T20:09:19",
+ "findings": [
+  {
+   "id": "F1",
+   "source": "sanity",
+   "rule": "motor.no-body",
+   "where": "motors/j1.md",
+   "message": "the J1 motor is not in the twin: motors/j1.md lacks frame_size; body_length (or motor_length and gearbox_length); mount (the link its housing bolts to, cited from the manual); body_mass and envelope_length (derive motor-bodies). Its product page: j1-17HS15-1684D-EG10-AR4-product-page.pdf",
+   "evidence": ""
+  },
+  {
+   "id": "F2",
+   "source": "sanity",
+   "rule": "motor.no-body",
+   "where": "motors/j2.md",
+   "message": "the J2 motor is not in the twin: motors/j2.md lacks frame_size; body_length (or motor_length and gearbox_length); mount (the link its housing bolts to, cited from the manual); body_mass and envelope_length (derive motor-bodies). Its product page: j2-23HS22-2804D-YGS50-AR4-product-page.pdf",
+   "evidence": ""
+  },
+  {
+   "id": "F3",
+   "source": "sanity",
+   "rule": "motor.no-body",
+   "where": "motors/j3.md",
+   "message": "the J3 motor is not in the twin: motors/j3.md lacks frame_size; body_length (or motor_length and gearbox_length); mount (the link its housing bolts to, cited from the manual); body_mass and envelope_length (derive motor-bodies). Its product page: j3-17HS15-1684D-EG50-AR4-product-page.pdf",
+   "evidence": ""
+  },
+  {
+   "id": "F4",
+   "source": "sanity",
+   "rule": "motor.no-body",
+   "where": "motors/j4.md",
+   "message": "the J4 motor is not in the twin: motors/j4.md lacks frame_size; body_length (or motor_length and gearbox_length); mount (the link its housing bolts to, cited from the manual); body_mass and envelope_length (derive motor-bodies). Its product page: j4-11HS20-0674D-EGS16-AR4-product-page.pdf",
+   "evidence": ""
+  },
+  {
+   "id": "F5",
+   "source": "sanity",
+   "rule": "motor.no-body",
+   "where": "motors/j5.md",
+   "message": "the J5 motor is not in the twin: motors/j5.md lacks frame_size; body_length (or motor_length and gearbox_length); mount (the link its housing bolts to, cited from the manual); body_mass and envelope_length (derive motor-bodies). Its product page: j5-17LS19-1684E-200G-AR4-product-page.pdf",
+   "evidence": ""
+  },
+  {
+   "id": "F6",
+   "source": "sanity",
+   "rule": "motor.no-body",
+   "where": "motors/j6.md",
+   "message": "the J6 motor is not in the twin: motors/j6.md lacks frame_size; body_length (or motor_length and gearbox_length); mount (the link its housing bolts to, cited from the manual); body_mass and envelope_length (derive motor-bodies). Its product page: j6-14HS11-1004D-EGS20-AR4-product-page.pdf",
+   "evidence": ""
+  },
+  {
+   "id": "F7",
+   "source": "sanity",
+   "rule": "mass.gap",
+   "where": "twin/build.py (all bodies)",
+   "message": "the twin weighs 0.269 kg; the manual states 12.25 kg (/documents/AR4-MK4-Robot-Manul-1.1.pdf p360: \"Robot weight (aluminum) \u2013 27lbs (12.25kg)\")",
+   "evidence": "{\"base\": 0.00468, \"link-1\": 0.03144, \"link-2\": 0.05631, \"link-3\": 0.00469, \"link-4\": 0.04108, \"link-5\": 0.00468, \"link-6\": 0.00755, \"gripper_base\": 0.07604, \"jaw1\": 0.02107, \"jaw2\": 0.02107}"
+  }
+ ],
+ "credit_left_usd": 9.730113542,
+ "fixes": [
+  {
+   "finding_id": "F1",
+   "status": "applied",
+   "action": "Reingested j1-17HS15-1684D-EG10-AR4-product-page.pdf (all 4 pages), cited manual p73 with cite_motor_mount (base), then ran derive motor-bodies. motors/j1.md now has frame_size 42 mm, weight 602 g, body_length 99.5 mm, motor_length 39 mm, gearbox_length 56 mm, envelope_length 99.5 mm and body_mass 0.602 kg, with mount /links/base.md.",
+   "reason": "The motor page lacked the dimensions, mass and mount, so its product page was the sanctioned source; the manual step \"Install motor assembly onto base...\" fixes the housing to the base, and derive sizes the body frame x frame x body length and takes the stated net weight as mass."
+  },
+  {
+   "finding_id": "F2",
+   "status": "applied",
+   "action": "Reingested j2-23HS22-2804D-YGS50-AR4-product-page.pdf (all 4 pages), cited manual p117 with cite_motor_mount (link-1), then ran derive motor-bodies. motors/j2.md now has frame_size 57 mm, motor_length 55 mm, gearbox_length 73 mm, envelope_length 128 mm and body_mass 1.611 kg, with mount /links/link-1.md.",
+   "reason": "The product page supplies frame size and motor plus gearbox lengths; it states no weight, so derive uses the mean bulk density of the geared units times the 57 x 57 x 128 mm envelope. The manual says the J2 motor mount is flush to the J1 platform, i.e. link-1."
+  },
+  {
+   "finding_id": "F3",
+   "status": "applied",
+   "action": "Reingested j3-17HS15-1684D-EG50-AR4-product-page.pdf (all pages), cited manual p130 with cite_motor_mount (link-2), then ran derive motor-bodies. motors/j3.md now has frame_size 42 mm, weight 694 g, motor_length 39 mm, gearbox_length 67 mm, envelope_length 106 mm and body_mass 0.694 kg, with mount /links/link-2.md.",
+   "reason": "The product page gives frame, weight and motor/gearbox lengths; derive sizes the box as 42 x 42 x 106 mm and uses the 694 g net weight. The manual secures the J3 motor assembly to the J2 arm, i.e. link-2."
+  },
+  {
+   "finding_id": "F4",
+   "status": "applied",
+   "action": "Reingested j4-11HS20-0674D-EGS16-AR4-product-page.pdf (all pages), cited manual p162 with cite_motor_mount (link-3), then ran derive motor-bodies. motors/j4.md now has frame_size 28 mm, body_length 99 mm, weight 338 g, motor_length 51 mm, gearbox_length 41.5 mm, envelope_length 99 mm and body_mass 0.338 kg, with mount /links/link-3.md.",
+   "reason": "The product page supplies the frame, body length and net weight; derive sizes the box as 28 x 28 x 99 mm and uses the 338 g weight. The J4 motor mount is installed on the J4 turret housing, which the manual secures to the J3 spindle (link-3)."
+  },
+  {
+   "finding_id": "F5",
+   "status": "applied",
+   "action": "Reingested j5-17LS19-1684E-200G-AR4-product-page.pdf (all 5 pages; only page 2 carries specs), cited manual p161 with cite_motor_mount (link-4), then ran derive motor-bodies. motors/j5.md now has frame_size 42 mm, weight 450 g, motor_length 48 mm, envelope_length 48 mm and body_mass 0.45 kg, with mount /links/link-4.md.",
+   "reason": "The product page states frame size, motor length and weight but no gearbox/body length, so derive sizes the body from the stated 48 mm envelope and uses the 450 g net weight. The manual secures the J5 motor mount to the J4 tube, i.e. link-4."
+  },
+  {
+   "finding_id": "F6",
+   "status": "applied",
+   "action": "Reingested j6-14HS11-1004D-EGS20-AR4-product-page.pdf (all pages), cited manual p192 with cite_motor_mount (link-5), then ran derive motor-bodies. motors/j6.md now has frame_size 35 mm, body_length 77.5 mm, motor_length 28 mm, gearbox_length 49.5 mm, weight 0.38 kg, envelope_length 77.5 mm and body_mass 0.38 kg, with mount /links/link-5.md.",
+   "reason": "The product page gives the frame, body length and net weight; derive sizes the box as 35 x 35 x 77.5 mm and uses the 0.38 kg weight. The manual installs the J6 motor into the J6 housing, i.e. link-5."
+  },
+  {
+   "finding_id": "F7",
+   "status": "not_fixable",
+   "action": "Derived motor-bodies after fixing F1-F6 and ran recheck; the twin rose from 0.269 kg to 4.344 kg, but recheck still reports a mass gap against the manual's 12.25 kg.",
+   "reason": "The remaining ~7.9 kg lies in link geometry that is only a placeholder tube plus bearings, fasteners, wiring/harness and 3D-printed covers, none of which has an allowed cited source in the kDB or its documents. Closing it would need a source giving actual link-plate/arm geometry or component masses (e.g. manufacturer or CAD mass properties for the link plates, bearing and fastener masses, and the printed-cover and wire-harness weights); it cannot be invented into the kDB."
+  }
+ ],
+ "usage": {
+  "kdb": {
+   "requests": 22,
+   "input_tokens": 456718,
+   "output_tokens": 13088
+  }
+ },
+ "groups": {
+  "kdb": [
+   "F1",
+   "F2",
+   "F3",
+   "F4",
+   "F5",
+   "F6",
+   "F7"
+  ]
+ },
+ "after": [
+  {
+   "id": "F1",
+   "source": "sanity",
+   "rule": "mass.gap",
+   "where": "twin/build.py (all bodies)",
+   "message": "the twin weighs 4.344 kg; the manual states 12.25 kg (/documents/AR4-MK4-Robot-Manul-1.1.pdf p360: \"Robot weight (aluminum) \u2013 27lbs (12.25kg)\")"
+  }
+ ],
+ "resolved": [
+  "F1",
+  "F2",
+  "F3",
+  "F4",
+  "F5",
+  "F6"
+ ],
+ "result": "6 of 7 findings resolved, 1 remain"
+}

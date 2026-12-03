@@ -33,7 +33,7 @@ from pydantic import BaseModel, Field
 from pydantic_ai import Agent, RunContext
 from pydantic_ai.usage import UsageLimits
 
-from . import cad, dh, dims, effort, freecad, gripper, gripper_cad, ingest, limits, pages
+from . import cad, dh, dims, effort, freecad, gripper, gripper_cad, ingest, limits, motors, pages
 from .settings import settings
 
 MASS_RATIO = 0.5          # the twin's mass below this share of the manual's robot weight is a finding
@@ -66,8 +66,14 @@ class Fixes(BaseModel):
 
 
 # -- findings -----------------------------------------------------------------------------------------------------------
+CHECK_TIMEOUT = 900  # s; a check that runs longer is reported as failed, not waited on
+
+
 def _json_report(repo: Path, args: list[str]) -> dict:
-    out = subprocess.run(["docker/run.sh", *args], cwd=repo, capture_output=True, text=True)
+    try:
+        out = subprocess.run(["docker/run.sh", *args], cwd=repo, capture_output=True, text=True, timeout=CHECK_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return {"findings": [], "error": f"{args[0]} ran longer than {CHECK_TIMEOUT} s"}
     text = out.stdout
     start = text.find("{")
     try:
@@ -129,7 +135,12 @@ def _quote_findings(kdb: Path) -> list[Finding]:
 
 
 def _fact_findings(repo: Path) -> list[Finding]:
-    out = subprocess.run(["docker/run.sh", "python", "scripts/twin_facts.py"], cwd=repo, capture_output=True, text=True)
+    try:
+        out = subprocess.run(["docker/run.sh", "python", "scripts/twin_facts.py"], cwd=repo, capture_output=True, text=True,
+                             timeout=CHECK_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return [Finding(id="", source="sanity", rule="tool.failed", where="scripts/twin_facts.py",
+                        message=f"ran longer than {CHECK_TIMEOUT} s")]
     lines = [ln for ln in out.stdout.splitlines() if ln.startswith("{")]
     if not lines:
         return [Finding(id="", source="sanity", rule="tool.failed", where="scripts/twin_facts.py", message=out.stderr[-400:])]
@@ -154,8 +165,46 @@ def _fact_findings(repo: Path) -> list[Finding]:
     return found
 
 
+def _motor_findings(kdb: Path) -> list[Finding]:
+    """A motor whose product page is in documents/ but whose body is not in the twin: what its page still lacks."""
+    out = []
+    for n in range(1, 7):
+        docs = sorted(p.name for p in (kdb / "documents").glob(f"j{n}-*-product-page.pdf"))
+        if not docs:
+            continue
+        rel = f"motors/j{n}.md"
+        fm, _ = _read_fm(kdb / rel)
+        q = fm.get("quantities") or {}
+        missing = [k for k in ("frame_size",) if k not in q]
+        if not ({"body_length"} <= q.keys() or {"motor_length", "gearbox_length"} <= q.keys() or "motor_length" in q):
+            missing.append("body_length (or motor_length and gearbox_length)")
+        if not fm.get("mount"):
+            missing.append("mount (the link its housing bolts to, cited from the manual)")
+        if "body_mass" not in q:
+            missing.append("body_mass and envelope_length (derive motor-bodies)")
+        else:
+            link_fm, _ = _read_fm(kdb / fm["mount"].lstrip("/")) if fm.get("mount") else ({}, "")
+            if f"j{n}_motor_density" not in (link_fm.get("quantities") or {}):
+                missing.append(f"j{n}_motor_density on {fm.get('mount')} (derive motor-bodies)")
+        if missing:
+            out.append(Finding(id="", source="sanity", rule="motor.no-body", where=rel,
+                               message=f"the J{n} motor is not in the twin: {rel} lacks {'; '.join(missing)}. "
+                                       f"Its product page: {', '.join(docs)}"))
+    return out
+
+
+def _read_fm(path: Path) -> tuple[dict, str]:
+    if not path.is_file():
+        return {}, ""
+    text = path.read_text(errors="replace")
+    if not text.startswith("---"):
+        return {}, text
+    _, fm, body = text.split("---", 2)
+    return yaml.safe_load(fm) or {}, body
+
+
 def gather(repo: Path, kdb: Path) -> list[Finding]:
-    found = _tool_findings(repo) + _quote_findings(kdb) + _fact_findings(repo)
+    found = _tool_findings(repo) + _quote_findings(kdb) + _motor_findings(kdb) + _fact_findings(repo)
     for i, f in enumerate(found, 1):
         f.id = f"F{i}"
     return found
@@ -165,6 +214,8 @@ def gather(repo: Path, kdb: Path) -> list[Finding]:
 INSTRUCTIONS = """\
 You maintain the AR4 digital twin's kDB (kdb/, every value cited) and its FreeCAD documents (cad/). You are given findings
 from the checks. For each finding, choose one fix and apply it with your tools, then report it with its reason.
+You are given one group of findings and only that group's tools: FreeCAD findings (twin-sync) get the CAD tools and
+cannot change the kDB; every other finding gets the kDB tools and cannot change a FreeCAD document.
 
 Rules:
 - Never type a number into the kDB. A value may come only from re-reading its cited document (reingest), from a derive
@@ -173,8 +224,19 @@ Rules:
   first to see the source). A missing joint limit: rewrite_joint_limits. A wrong formula quantity: the matching derive.
 - A CAD document out of sync with the kDB (twin-sync sync.value, sync.free, sync.export): rebuild_link_cad for that link
   (or rebuild_gripper_cad), then assemble_and_guisave. A document saved without the GUI: assemble_and_guisave.
-- If no tool can fix a finding from the allowed sources (for example the twin's mass against the manual's weight, which
-  needs bodies and masses no allowed document gives), report it as not_fixable and say what source would be needed.
+- A motor not in the twin (motor.no-body): reingest its product page (the document the finding names, every page) so
+  its page has weight, frame_size and body_length (or motor_length and gearbox_length); find where the motor's housing
+  or mount is bolted with search_manual (such as "J3 motor" or "motor mount"), and cite that sentence with
+  cite_motor_mount. The mount is the link the housing is fixed to, not the link the joint turns: the base, the J1
+  platform (link-1), the J2 arm (link-2), the J3 housing (link-3), the J4 tube (link-4) or the J6 housing (link-5). When
+  every motor page has its values and mount, derive motor-bodies once: it sizes each box as frame x frame x length,
+  takes the stated net weight as its mass, and for a page with no weight uses the geared units' mean bulk density times
+  its envelope. Never use a gross weight. A motor body is a box twin/build.py adds from the kDB: it needs no CAD, so
+  do not rebuild any CAD document for it.
+- The twin's mass against the manual's weight (mass.gap): fix the motor findings first. What remains after them (link
+  geometry that is a placeholder tube, bearings, fasteners, wiring, 3D-printed covers) has no allowed source, so report
+  it as not_fixable and say what source would be needed.
+- If no tool can fix a finding from the allowed sources, report it as not_fixable and say what source would be needed.
 - Fix each finding once. Afterwards you may call recheck to see whether your fixes took.
 """
 
@@ -186,9 +248,37 @@ class Deps(BaseModel):
     model_config = {"arbitrary_types_allowed": True}
 
 
-def make_agent(cfg: Config) -> Agent[Deps, Fixes]:
+import threading
+
+# The model may call several tools in one response, and Pydantic AI runs them at once. Tools that write the same files
+# (kDB pages, log.md, the annotated copies; cad/ and .home/out/) take one of these locks, so they run one at a time.
+KDB_WRITE = threading.Lock()
+CAD_WRITE = threading.Lock()
+
+
+def _locked(lock: threading.Lock, fn):
+    def run():
+        with lock:
+            return fn()
+    return run
+
+
+CAD_SOURCES = ("twin-sync",)  # findings about the FreeCAD documents; only these unlock the FreeCAD tools
+
+
+def is_cad(f: Finding) -> bool:
+    return f.source in CAD_SOURCES
+
+
+def make_agent(cfg: Config, kind: Literal["kdb", "cad"] = "kdb") -> Agent[Deps, Fixes]:
+    """The fix agent for one group of findings. Its tool list depends on the group, so a kDB or mass finding cannot touch
+    a FreeCAD document and a CAD finding cannot change the kDB: "kdb" gets the kDB tools, "cad" the FreeCAD tools. Both
+    can read pages and re-check."""
     agent = Agent(model_from(cfg), deps_type=Deps, output_type=Fixes, instructions=INSTRUCTIONS, retries=3,
                   model_settings=settings(cfg) or None)
+    skip = lambda fn: fn
+    kdb_tool = agent.tool if kind == "kdb" else skip
+    cad_tool = agent.tool if kind == "cad" else skip
 
     @agent.tool
     def read_page(ctx: RunContext[Deps], page: str) -> str:
@@ -203,7 +293,7 @@ def make_agent(cfg: Config) -> Agent[Deps, Fixes]:
         """The source documents in kdb/documents/."""
         return sorted(p.name for p in (ctx.deps.kdb / "documents").iterdir() if p.is_file())
 
-    @agent.tool
+    @kdb_tool
     async def reingest(ctx: RunContext[Deps], document: str, pdf_pages: str | None = None, cells: str | None = None) -> str:
         """Re-read one document into the kDB with citations: a PDF's pages (such as "1" or "2-3") or a spreadsheet's or CSV's
         cells (such as "Sheet1!A4:A9"). Values already on the pages are replaced by what the document states."""
@@ -212,50 +302,96 @@ def make_agent(cfg: Config) -> Agent[Deps, Fixes]:
             return f"no document {document}"
         cfg = _config(ctx.deps.config_path)
         try:
-            found = await _in_thread(lambda: ingest.ingest(ctx.deps.kdb, doc, cfg,
-                                                           pages=pages.parse_pages(pdf_pages) if pdf_pages else None,
-                                                           cells=pages.parse_cells(cells) if cells else None))
+            found = await _in_thread(_locked(KDB_WRITE, lambda: ingest.ingest(
+                ctx.deps.kdb, doc, cfg, pages=pages.parse_pages(pdf_pages) if pdf_pages else None,
+                cells=pages.parse_cells(cells) if cells else None)))
         except Exception as e:                                       # a failed tool is an answer for the agent, not a crash
             return f"reingest failed: {type(e).__name__}: {str(e)[:300]}"
         return f"{len(found.from_text)} quantities from text, {len(found.from_cells)} from cells"
 
-    @agent.tool
+    @kdb_tool
     def rewrite_joint_limits(ctx: RunContext[Deps]) -> list[str]:
         """Re-parse every joint's lower and upper limit from the DH workbook's range strings, cited per cell."""
         doc, sheet, first, last = LIMITS
         try:
-            return limits.write_ranges(ctx.deps.kdb, ctx.deps.kdb / "documents" / doc, sheet, first, last)
+            with KDB_WRITE:
+                return limits.write_ranges(ctx.deps.kdb, ctx.deps.kdb / "documents" / doc, sheet, first, last)
         except Exception as e:
             return [f"rewrite_joint_limits failed: {type(e).__name__}: {str(e)[:300]}"]
 
-    @agent.tool
-    def derive(ctx: RunContext[Deps], what: Literal["dh-offsets", "link-dims", "gripper-derive", "effort-limits"]) -> list[str]:
+    @kdb_tool
+    def derive(ctx: RunContext[Deps],
+               what: Literal["dh-offsets", "link-dims", "gripper-derive", "effort-limits", "motor-bodies"]) -> list[str]:
         """Re-write derived quantities as formulas over cited values."""
         k = ctx.deps.kdb
         try:
-            return {"dh-offsets": lambda: dh.derive_theta_offsets(k), "link-dims": lambda: dims.derive_link_dims(k),
-                    "gripper-derive": lambda: gripper.derive_gripper(k),
-                    "effort-limits": lambda: effort.derive_effort_limits(k, EFFORT_RULES)}[what]()
+            with KDB_WRITE:
+                return {"dh-offsets": lambda: dh.derive_theta_offsets(k), "link-dims": lambda: dims.derive_link_dims(k),
+                        "gripper-derive": lambda: gripper.derive_gripper(k),
+                        "effort-limits": lambda: effort.derive_effort_limits(k, EFFORT_RULES),
+                        "motor-bodies": lambda: motors.derive_motor_bodies(k)}[what]()
         except Exception as e:
-            return [f"derive {what} failed: {type(e).__name__}: {str(e)[:300]}"]
+            return [f"derive {what} failed: {type(e).__name__}: {str(e)[:500]}"]
 
-    @agent.tool
+    @kdb_tool
+    def search_manual(ctx: RunContext[Deps], pattern: str) -> list[str]:
+        """Lines of the AR4 manual matching a regular expression (case-insensitive), as 'p<page>: <line>', at most 40."""
+        try:
+            return motors.search_manual(ctx.deps.kdb, pattern) or [f"no line matches {pattern!r}"]
+        except Exception as e:
+            return [f"search_manual failed: {type(e).__name__}: {str(e)[:300]}"]
+
+    @kdb_tool
+    def read_manual_page(ctx: RunContext[Deps], page: int) -> str:
+        """One page of the AR4 manual as text, to read a sentence in full before citing it."""
+        text = motors.manual_pages(ctx.deps.kdb).get(page)
+        return text if text is not None else f"the manual has no page {page}"
+
+    @kdb_tool
+    def cite_motor_mount(ctx: RunContext[Deps], joint: int, link: str, page: int, quote: str) -> str:
+        """Record the link the joint's motor is bolted to (base or link-1 to link-6), citing the manual sentence that says
+        so, copied word for word from that page."""
+        try:
+            with KDB_WRITE:
+                return motors.cite_mount(ctx.deps.kdb, joint, link, page, quote)
+        except Exception as e:
+            return f"cite_motor_mount failed: {str(e)[:300]}"
+
+    @cad_tool
     async def rebuild_link_cad(ctx: RunContext[Deps], link: str) -> str:
         """Rebuild one link's FreeCAD document and mesh from its kDB page with the CAD agent (FreeCAD over MCP), such as
-        "link-2". Run assemble_and_guisave afterwards."""
+        "link-2". Run assemble_and_guisave afterwards. If twin-sync then finds that link's document out of sync with its
+        page, the previous document and mesh are put back and the rebuild is reported as failed."""
         cfg = _config(ctx.deps.config_path)
-        page = f"links/{link.removesuffix('.md').split('/')[-1]}.md"
+        stem = link.removesuffix(".md").split("/")[-1]
+        page = f"links/{stem}.md"
+        if not (ctx.deps.kdb / page).is_file():
+            return f"rebuild_link_cad failed: there is no page {page}"
+        files = [ctx.deps.repo / "cad" / f"{stem}{s}" for s in (".FCStd", ".stl")]
 
-        def build():
-            tools = freecad.toolset(_freecad_command(ctx.deps.config_path), cwd=str(ctx.deps.repo))
-            return cad.build_part(cad.make_agent(model_from(cfg), tools, settings(cfg)), ctx.deps.repo, ctx.deps.kdb, page)
+        def guarded() -> str:
+            before = {p: p.read_bytes() for p in files if p.is_file()}
 
-        try:
-            return (await _in_thread(build)).model_dump_json()
-        except Exception as e:
-            return f"rebuild_link_cad failed: {type(e).__name__}: {str(e)[:300]}"
+            def restore(why: str) -> str:
+                for p, data in before.items():
+                    p.write_bytes(data)
+                return f"rebuild_link_cad failed, previous {stem} files restored: {why}"
 
-    @agent.tool
+            try:
+                tools = freecad.toolset(_freecad_command(ctx.deps.config_path), cwd=str(ctx.deps.repo))
+                part = cad.build_part(cad.make_agent(model_from(cfg), tools, settings(cfg)), ctx.deps.repo, ctx.deps.kdb, page)
+            except Exception as e:
+                return restore(f"{type(e).__name__}: {str(e)[:300]}")
+            rep = _json_report(ctx.deps.repo, ["twin-sync", "cad", "--json"])
+            bad = [f for f in rep.get("findings", []) if f.get("level", "error") == "error"
+                   and re.search(rf"(^|/){re.escape(stem)}\.(FCStd|stl)\b", str(f.get("path", "")))]
+            if rep.get("error") or bad:
+                return restore(rep.get("error") or "; ".join(f"{f.get('rule')}: {f.get('message')}" for f in bad)[:400])
+            return part.model_dump_json()
+
+        return await _in_thread(_locked(CAD_WRITE, guarded))
+
+    @cad_tool
     async def rebuild_gripper_cad(ctx: RunContext[Deps], part: Literal["base", "jaw1", "jaw2"]) -> str:
         """Rebuild one gripper part's document in cad/gripper/ from the Gripper page."""
         cfg = _config(ctx.deps.config_path)
@@ -266,16 +402,17 @@ def make_agent(cfg: Config) -> Agent[Deps, Fixes]:
                                           ctx.deps.kdb, part)
 
         try:
-            return (await _in_thread(build)).model_dump_json()
+            return (await _in_thread(_locked(CAD_WRITE, build))).model_dump_json()
         except Exception as e:
             return f"rebuild_gripper_cad failed: {type(e).__name__}: {str(e)[:300]}"
 
-    @agent.tool
+    @cad_tool
     def assemble_and_guisave(ctx: RunContext[Deps]) -> str:
         """Re-assemble cad/ar4.FCStd from the link documents and save every document with GUI FreeCAD."""
-        a = subprocess.run(["docker/run.sh", "freecadcmd", "/work/starter/twinagent/assemble.py"], cwd=ctx.deps.repo,
-                           capture_output=True, text=True)
-        g = subprocess.run(["docker/run.sh", "twin-guisave"], cwd=ctx.deps.repo, capture_output=True, text=True)
+        with CAD_WRITE:
+            a = subprocess.run(["docker/run.sh", "freecadcmd", "/work/starter/twinagent/assemble.py"], cwd=ctx.deps.repo,
+                               capture_output=True, text=True)
+            g = subprocess.run(["docker/run.sh", "twin-guisave"], cwd=ctx.deps.repo, capture_output=True, text=True)
         return f"assemble exit {a.returncode}; guisave exit {g.returncode}: {g.stdout[-300:]}"
 
     @agent.tool
@@ -323,7 +460,7 @@ def credit_left(cfg: Config) -> float | None:
 
 # -- the loop -----------------------------------------------------------------------------------------------------------
 def improve(repo: Path, kdb: Path, config_path: Path, rounds: int = 3, min_credit: float = 0.5,
-            request_limit: int = 40) -> list[dict]:
+            request_limit: int = 80) -> list[dict]:
     cfg = _config(config_path)
     logs = repo / "logs" / "improve"
     logs.mkdir(parents=True, exist_ok=True)
@@ -344,16 +481,22 @@ def improve(repo: Path, kdb: Path, config_path: Path, rounds: int = 3, min_credi
         elif credit is not None and credit < min_credit:
             record["result"] = f"stopped: {credit:.2f} USD left, under --min-credit {min_credit}"
         else:
-            agent = make_agent(cfg)
-            prompt = "Findings:\n" + "\n".join(json.dumps(f.model_dump()) for f in findings)
-            try:
-                run = agent.run_sync(prompt, deps=Deps(repo=repo, kdb=kdb, config_path=config_path),
-                                     usage_limits=UsageLimits(request_limit=request_limit))
-                record["fixes"] = [f.model_dump() for f in run.output.fixes]
-                usage = run.usage() if callable(run.usage) else run.usage      # a method or a property, by version
-                record["usage"] = {k: getattr(usage, k, None) for k in ("requests", "input_tokens", "output_tokens")}
-            except Exception as e:                                     # logged, and the round is still re-checked
-                record["fixes"], record["error"] = [], f"{type(e).__name__}: {str(e)[:400]}"
+            record["fixes"], record["usage"], record["groups"] = [], {}, {}
+            for kind in ("kdb", "cad"):                                # one run per group, each with its own tools
+                group = [f for f in findings if is_cad(f) == (kind == "cad") and f.key() not in unfixable]
+                if not group:
+                    continue
+                record["groups"][kind] = [f.id for f in group]
+                prompt = (f"Findings ({'FreeCAD documents' if kind == 'cad' else 'kDB and twin'}; your tools are only "
+                          f"the ones for these):\n" + "\n".join(json.dumps(f.model_dump()) for f in group))
+                try:
+                    run = make_agent(cfg, kind).run_sync(prompt, deps=Deps(repo=repo, kdb=kdb, config_path=config_path),
+                                                         usage_limits=UsageLimits(request_limit=request_limit))
+                    record["fixes"] += [f.model_dump() for f in run.output.fixes]
+                    usage = run.usage() if callable(run.usage) else run.usage  # a method or a property, by version
+                    record["usage"][kind] = {k: getattr(usage, k, None) for k in ("requests", "input_tokens", "output_tokens")}
+                except Exception as e:                                 # logged, and the round is still re-checked
+                    record.setdefault("error", {})[kind] = f"{type(e).__name__}: {str(e)[:400]}"
             (logs / f"round-{r}.json").write_text(json.dumps(record, indent=1, default=str))   # kept even if the re-check fails
             by_id = {f.id: f for f in findings}
             unfixable |= {by_id[x["finding_id"]].key() for x in record["fixes"]

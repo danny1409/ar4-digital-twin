@@ -6,18 +6,24 @@ original file sits beside it in `kdb/documents/`. Open questions for course staf
 
 ## Results and decisions (summary)
 
-**Scores.** Pick then place, chained with the executor's handover rules: **71.7% on the practice seed** (512 episodes,
-used once for this pair), about 72-74% on the validation seeds (72.9% and 74.5% on 2048 episodes of seed 54321). Pick
-hands over in about 75-78% of episodes and place lands about 95% of those handovers. The pipeline guide's reference chain
-is 63%. GPU contacts are not deterministic: the same skills on the same 2048 episodes vary by 2-3 points between runs,
-so differences smaller than that are noise. Details: [Results](#results-updated-as-the-runs-finish).
+**Scores (installed, twin with motor bodies).** Pick then place, chained with the executor and judge: **72.1% on the
+practice seed** (512 episodes, used once for this pair), **69.6% on 2048 episodes of the second validation seed (54321)**,
+which is at or above the 65% merge line fixed in advance, so `motor-bodies` was merged. Pick hands over in about 71-74%
+of episodes and place lands about 97% of those handovers. The pipeline guide's reference chain is 63%. GPU contacts are
+not deterministic: the same skills on the same 2048 episodes vary by 2-3 points between runs, so differences smaller than
+that are noise. Details: [Retraining results](#retraining-results-twin-with-motor-bodies).
 
-**Installed skills, chosen by chained score.** `skills/pick.pt` is iteration 700 of `runs/pick-fixhome` (retrained from
+**Installed skills.** `skills/pick.pt` is iteration 1275 of `runs/pick-motors`; `skills/place.pt` is iteration 700 of
+`runs/place-motors`; both warm-started from the v1 pair below and chosen by chained score.
+
+**The v1 pair (twin without motors, tag `v1-submission`):** 71.7% on the practice seed, 72.9-74.5% on 2048 episodes of
+seed 54321 (73.0% with the executor and judge). Pick hands over in about 75-78% of episodes, place lands about 95%.
+`skills/pick.pt` was iteration 700 of `runs/pick-fixhome` (retrained from
 the corrected, straight-down start pose; [correction](#correction-the-pick-start-pose-and-the-retrained-skill)).
-`skills/place.pt` is iteration 575 of `runs/place-seed1`, the best of the top three screens re-scored on 2048 episodes.
+`skills/place.pt` was iteration 575 of `runs/place-seed1`, the best of the top three screens re-scored on 2048 episodes.
 A later pick run screened up to 2 points higher on its own, but chained with place 575 it scored 54-58% against 74.5%:
 place lands only 68-75% of its handovers, because place learned the grasps pick 700 hands over and does not transfer to
-the later ones. The pair is kept as it is; both pass `check_skill`, and `scripts/precheck.sh` passes.
+the later ones.
 
 **Why the chain fails** (pick failures, 2048 episodes): the `holding` predicate lapsing while the cube is still lifted
 9.8% of episodes (penetration over its 2 mm bound in 6.4%, the cube off the jaw faces in 3.3%), the cube physically
@@ -44,6 +50,72 @@ should the repository be shared for grading?
 **Videos.** `media/` (see `media/README.md`): `pickplace/watch.py` records chained episodes and renders them. The committed
 `media/chain-successes.gif` shows four **selected** successes, not a random sample; the first-four-worlds and the
 pick-failure videos are produced locally by the same script.
+
+## Motor bodies (branch `motor-bodies`, through `twin improve`)
+
+- **Sources.** The six StepperOnline product pages (Description tab printed to PDF), in `kdb/documents/jN-*-product-page.pdf`.
+  Net `Weight:` lines: J1 602 g, J3 694 g, J4 338 g, J5 450 g, J6 0.38 kg; J2's page has none. No page states a gross weight.
+  The motor-step workbook has no mass, weight or kg cells. J5's page is the manual's part (p48, `17LS19-1684E-200G-AR4`),
+  not the replacement whose datasheet gave J5's holding torque.
+- **Envelope.** frame × frame × `body_length`, or `motor_length + gearbox_length` where no body length is stated (J2
+  128 mm, J3 106 mm; J3's comparison table says 110.5 mm, which the agent was told not to read), or `motor_length` for the
+  lead-screw motor (J5, 48 mm).
+- **J2's mass** = mean of weight / envelope over the geared units with weights (J1 3430, J3 3712, J4 4355, J6 4003 kg/m³;
+  mean 3875) × 57 × 57 × 128 mm = 1.611 kg, as a formula on `motors/j2.md`.
+- **Mounts**, cited per motor: J1 base (p73 "Install motor assembly onto base"), J2 link-1 (p117 "...J2 motor mount plate
+  to the J1 base platform"), J3 link-2 (p130 "Secure J3 motor assembly to J2 arm"), J4 link-3 (p162, the J4 motor mount
+  block; the sentence does not name the housing, so link-3 is the agent's reading of the assembly order), J5 link-4 (p161
+  "secure J5 motor mount to J4 tube"), J6 link-5 (p192 "Install J6 motor into J6 housing").
+- **In the twin.** One box per motor on its mount link, centred on the driven joint's axis, mass only (no collision), its
+  density `jN_motor_density` on the link page (twin-check traces a link's shape densities to that page). Total 4.344 kg
+  against 12.25 kg; per body: base 0.607, link-1 1.643, link-2 0.750, link-3 0.343, link-4 0.491, link-5 0.385 kg.
+- **Two failed attempts, and the code fixes they led to.** (1) The agent also rebuilt link CAD documents for a mass finding;
+  link-5's mesh came back with link-4's size. The CAD agent's validator copied whatever mesh the agent named, to the link
+  the agent named, checked only against the agent's own expectation, and `.home/out/` still held older builds. Now the
+  file goes only to the link asked for, must be written during the run, must match its own page's tube volume, and is put
+  back if twin-sync then fails; and the fix agent's tools are chosen per finding group in code (FreeCAD tools only for
+  twin-sync findings). (2) The six mount citations ran in parallel (Pydantic AI runs one response's tool calls at once)
+  and rewrote the 23 MB annotated manual concurrently; the damaged copy made okf-ground run for over 25 minutes. Now
+  kDB-writing tools take one lock, the highlight is written to a temporary copy that must read back before it replaces
+  the annotated manual, and each check has a 900 s timeout.
+- **Skills.** `skills/pick.pt` and `skills/place.pt` were trained on the twin without motors; on this twin they score
+  pick 5.5%, chained 4.1% (512 validation episodes; place still lands 95% of its handovers). The added load sags the
+  shoulder about 1° under the position gains (load / stiffness), which the grader's gains share, so the skills are
+  retrained rather than the gains changed.
+- **Retraining plan.** Pick warm-starts from iteration 700 on two seeds: seed 3 on the laptop (`runs/pick-motors`), seed
+  4 on Colab (`colab/train_pick.ipynb`), each screened on validation seed 12345. The pick is the one that chains better
+  with place 575 on the second validation seed (54321). Then the handover bank is re-recorded with that pick on this twin
+  (the v1 bank kept as `runs/handover_bank-v1.pt`), and place warm-starts from 575 on the new bank, selected by chained
+  score with the chosen pick. The practice seed is used once, on the final pair.
+- **Merge rule, fixed before any result.** The deciding number is the final pair's chained score on 2048 episodes of the
+  second validation seed (54321) with the executor and judge, the measure v1 has as 73.0% (512 episodes would be about
+  ±2 points noisier; v1's 71.7% is a practice-seed number and is not the comparison).
+  **At or above 65%** (above the course's 63% reference): merge `motor-bodies` into `main` and submit it. **Below 65%:**
+  submit `v1-submission`, keep `motor-bodies` pushed as documented work ("the agent found and fixed the mass gap;
+  retraining on the heavier twin reached X%"). The practice-seed number is reported either way and does not change the
+  decision.
+
+### Retraining results (twin with motor bodies)
+
+All screens are 512 episodes of validation seed 12345; the deciding scores are 2048 episodes of seed 54321 with the
+executor and judge (`pickplace.rescore`).
+
+- **Pick, seed 3** (`runs/pick-motors`, laptop, 700 to 1300): from 5.5% at the start to a best screen of 72.9% at 1275
+  (72.5% at 1250, 71.9% at 1225). Chained with place 575 on seed 54321: 1275 67.9% (pick 74.2%, place given handover
+  91.6%), 1250 66.1%, 1225 63.9%.
+- **Pick, seed 4** (`runs/pick-motors-colab-seed4`, Colab, 700 to 1300): higher screens, 80.3% at 1300, 79.5% at 1250,
+  76.8% at 1275. Chained with place 575: 1275 57.3% (pick 82.5%, place given handover 69.5%), 1250 53.8%, 1300 53.4%.
+  Place 575 times out on about a quarter of these handovers, the same non-transfer to a different pick's grasps seen
+  in v1. By the rule fixed beforehand (the pick that chains better), **seed 3's 1275** was chosen; seed 4 with its own
+  retrained place was not tried.
+- **Handover bank** re-recorded with seed 3's 1275 on this twin (training seed 777): 19022 handovers from 25785 pick
+  episodes (74%); cube height at handover median 0.097 m. The v1 bank is kept as `runs/handover_bank-v1.pt`.
+- **Place** (`runs/place-motors`, seed 2, warm-started from 575, to 1000, scored on the chain with pick 1275): screens
+  64-72.5%, best 72.5% at 850, 72.1% at 700; place given handover 92-98%. Top three on seed 54321: **700 69.6%**
+  (pick 72.0%, place given handover 96.7%), 850 68.8%, 950 68.3%. 700 installed.
+- **Final pair** (pick 1275, place 700): **69.6%** on seed 54321 (2048 episodes, executor and judge), at or above 65%,
+  so `motor-bodies` merges into `main`. Practice seed, once: **72.1%** (pick 73.8%, place given handover 97.6%).
+  `check_skill` passes for both, and `scripts/precheck.sh` passes.
 
 ## Results (updated as the runs finish)
 

@@ -15,6 +15,7 @@ from __future__ import annotations
 import math
 import shutil
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -45,6 +46,8 @@ class Part(BaseModel):
 class Workspace:
     repo: Path  # this repository on the host
     kdb: Path
+    link: str = ""  # the Link page this run was asked to model; the files go to cad/<its stem> and nowhere else
+    started: float = 0.0  # when the run started: older files in .home/out/ are another run's and are refused
 
 
 # How to work with the blwfish tools. These rules come from the model-driven runs on 2026-10-24, where every
@@ -211,18 +214,41 @@ def make_agent(model, freecad, settings: dict | None = None) -> Agent[Workspace,
         missing = [p for p in (part.fcstd, part.mesh) if not host_path(ctx.deps, p).is_file()]
         if missing:
             raise ModelRetry(f"these files do not exist: {', '.join(missing)}. Save and export them, then answer again.")
-        problems = mismatches(solid.measure(host_path(ctx.deps, part.mesh)), part)
+        asked = ctx.deps.link
+        if asked and Path(part.link).stem != Path(asked).stem:
+            raise ModelRetry(f"you were asked to model {asked}, not {part.link}. Model {asked} and answer with it.")
+        stale = [p for p in (part.fcstd, part.mesh) if host_path(ctx.deps, p).stat().st_mtime < ctx.deps.started]
+        if stale:
+            raise ModelRetry(f"these files were written before this run started, so they are another part's: "
+                             f"{', '.join(stale)}. Save and export this part now, then answer again.")
+        measured = solid.measure(host_path(ctx.deps, part.mesh))
+        problems = mismatches(measured, part) + page_mismatch(ctx.deps.kdb, asked or part.link, measured)
         if problems:
             raise ModelRetry("The mesh does not match the part you expected: " + "; ".join(problems) + ". Find what "
                              "went wrong in FreeCAD, fix the part, export it again and answer again.")
         cad = ctx.deps.repo / "cad"
         cad.mkdir(exist_ok=True)
-        stem = Path(part.link).stem
+        stem = Path(asked or part.link).stem
         for src, suffix in ((part.fcstd, ".FCStd"), (part.mesh, ".stl")):
             shutil.copyfile(host_path(ctx.deps, src), cad / f"{stem}{suffix}")
         return part
 
     return agent
+
+
+def page_mismatch(kdb: Path, link: str, m: solid.Measure) -> list[str]:
+    """The mesh's volume against the tube the Link page itself describes (pi/4 (od^2 - id^2) length, whatever its
+    rotation), so a mesh of another link, or an expectation worked out from another page, is refused."""
+    K.use(kdb)
+    try:
+        od, wall, length = (K.si(link, n) * 1000 for n in ("tube_od", "tube_wall", "length"))
+    except K.KdbError:
+        return []                                                     # not a tube page: the agent's own expectation stands
+    want = math.pi / 4 * (od ** 2 - (od - 2 * wall) ** 2) * length
+    if abs(m.volume - want) > VOLUME_TOLERANCE * want:
+        return [f"its volume is {m.volume:.1f} mm^3 but {link} describes a tube of {want:.1f} mm^3 "
+                f"(od {od:g}, wall {wall:g}, length {length:g} mm)"]
+    return []
 
 
 def mismatches(m: solid.Measure, part: Part) -> list[str]:
@@ -250,4 +276,5 @@ def build_part(agent: Agent[Workspace, Part], repo: Path, kdb: Path, link: str) 
         print(f"cad: no placement for {link}: {e}", file=sys.stderr)
         where = ""
     task = f"Model the link described on {link}. {where}".strip()
-    return agent.run_sync(task, deps=Workspace(repo, kdb), usage_limits=UsageLimits(request_limit=60)).output
+    return agent.run_sync(task, deps=Workspace(repo, kdb, link, time.time() - 1.0),
+                          usage_limits=UsageLimits(request_limit=60)).output

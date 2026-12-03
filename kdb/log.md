@@ -76,3 +76,46 @@
 - links/link-4.md#length: 222.63 mm from dh_d
 - links/link-5.md#length: 25.4 mm from stub
 - links/link-6.md#length: 41 mm from dh_d
+
+## 2026-12-02
+- ingested /documents/j1-17HS15-1684D-EG10-AR4-product-page.pdf: 5 quantities into 1 pages (motors/j1.md)
+- ingested /documents/j2-23HS22-2804D-YGS50-AR4-product-page.pdf: 3 quantities into 1 pages (motors/j2.md)
+- ingested /documents/j3-17HS15-1684D-EG50-AR4-product-page.pdf: 5 quantities into 1 pages (motors/j3.md)
+- ingested /documents/j4-11HS20-0674D-EGS16-AR4-product-page.pdf: 5 quantities into 1 pages (motors/j4.md)
+- ingested /documents/j5-17LS19-1684E-200G-AR4-product-page.pdf: 3 quantities into 1 pages (motors/j5.md)
+- ingested /documents/j6-14HS11-1004D-EGS20-AR4-product-page.pdf: 5 quantities into 1 pages (motors/j6.md)
+- ingested /documents/j2-23HS22-2804D-YGS50-AR4-product-page.pdf: 3 quantities into 1 pages (motors/j2.md)
+- ingested /documents/j5-17LS19-1684E-200G-AR4-product-page.pdf: 3 quantities into 1 pages (motors/j5.md)
+- ingested /documents/j5-17LS19-1684E-200G-AR4-product-page.pdf: 3 quantities into 1 pages (motors/j5.md)
+- ingested /documents/j5-17LS19-1684E-200G-AR4-product-page.pdf: 0 quantities into 0 pages (none)
+- ingested /documents/j5-17LS19-1684E-200G-AR4-product-page.pdf: 0 quantities into 0 pages (none)
+- ingested /documents/j5-17LS19-1684E-200G-AR4-product-page.pdf: 0 quantities into 0 pages (none)
+- motors/j1.md: mounted on links/base.md, manual p73
+- motors/j2.md: mounted on links/link-1.md, manual p117
+- motors/j3.md: mounted on links/link-2.md, manual p130
+- motors/j4.md: mounted on links/link-3.md, manual p162
+- motors/j5.md: mounted on links/link-4.md, manual p161
+- motors/j6.md: mounted on links/link-5.md, manual p192
+- derived motor bodies on 12 pages
+- motors/j1.md#envelope_length: 99.5 mm (box length along the joint axis)
+- motors/j1.md#bulk_density: 3429.85 kg/m^3 (net weight over the frame x frame x length envelope)
+- motors/j1.md#body_mass: 0.602 kg (the stated net weight)
+- motors/j2.md#envelope_length: 128 mm (box length along the joint axis)
+- motors/j2.md#body_mass: 1.61138 kg (no weight stated: mean bulk density of J1, J3, J4, J6 times the envelope)
+- motors/j3.md#envelope_length: 106 mm (box length along the joint axis)
+- motors/j3.md#bulk_density: 3711.55 kg/m^3 (net weight over the frame x frame x length envelope)
+- motors/j3.md#body_mass: 0.694 kg (the stated net weight)
+- motors/j4.md#envelope_length: 99 mm (box length along the joint axis)
+- motors/j4.md#bulk_density: 4354.77 kg/m^3 (net weight over the frame x frame x length envelope)
+- motors/j4.md#body_mass: 0.338 kg (the stated net weight)
+- motors/j5.md#envelope_length: 48 mm (box length along the joint axis)
+- motors/j5.md#body_mass: 0.45 kg (the stated net weight)
+- motors/j6.md#envelope_length: 77.5 mm (box length along the joint axis)
+- motors/j6.md#bulk_density: 4002.63 kg/m^3 (net weight over the frame x frame x length envelope)
+- motors/j6.md#body_mass: 0.38 kg (the stated net weight)
+- links/base.md#j1_motor_density: 3429.85 kg/m^3 (the J1 motor box, mounted on this link)
+- links/link-1.md#j2_motor_density: 3874.7 kg/m^3 (the J2 motor box, mounted on this link)
+- links/link-2.md#j3_motor_density: 3711.55 kg/m^3 (the J3 motor box, mounted on this link)
+- links/link-3.md#j4_motor_density: 4354.77 kg/m^3 (the J4 motor box, mounted on this link)
+- links/link-4.md#j5_motor_density: 5314.63 kg/m^3 (the J5 motor box, mounted on this link)
+- links/link-5.md#j6_motor_density: 4002.63 kg/m^3 (the J6 motor box, mounted on this link)

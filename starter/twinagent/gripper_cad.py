@@ -12,6 +12,7 @@ cad/gripper/; scripts/precheck.sh does (twin-sync on that directory, and the GUI
 from __future__ import annotations
 
 import shutil
+import time
 from pathlib import Path
 
 from pydantic_ai import Agent, ModelRetry, RunContext
@@ -140,6 +141,10 @@ def make_agent(model, freecad, part: str, settings: dict | None = None) -> Agent
         missing = [p for p in (out.fcstd, out.mesh) if not cad.host_path(ctx.deps, p).is_file()]
         if missing:
             raise ModelRetry(f"these files do not exist: {', '.join(missing)}. Save and export them, then answer again.")
+        stale = [p for p in (out.fcstd, out.mesh) if cad.host_path(ctx.deps, p).stat().st_mtime < ctx.deps.started]
+        if stale:
+            raise ModelRetry(f"these files were written before this run started, so they are another part's: "
+                             f"{', '.join(stale)}. Save and export this part now, then answer again.")
         mesh = cad.host_path(ctx.deps, out.mesh)
         problems = cad.mismatches(solid.measure(mesh), out)
         lo, hi = expected_box(ctx.deps.kdb, part)                     # the page decides, not the agent's expectation
@@ -167,4 +172,4 @@ def make_agent(model, freecad, part: str, settings: dict | None = None) -> Agent
 
 def build_part(agent: Agent[cad.Workspace, cad.Part], repo: Path, kdb: Path, part: str) -> cad.Part:
     task = f"Model the gripper's {part} described on {GRIPPER}, as one box. {placement(kdb, part)}"
-    return agent.run_sync(task, deps=cad.Workspace(repo, kdb), usage_limits=UsageLimits(request_limit=60)).output
+    return agent.run_sync(task, deps=cad.Workspace(repo, kdb, "", time.time() - 1.0), usage_limits=UsageLimits(request_limit=60)).output
