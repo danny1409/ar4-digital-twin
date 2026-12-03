@@ -72,7 +72,8 @@ length), 3875 kg/m³) times J2's 57 × 57 × 128 mm envelope, **1.611 kg**. Each
 bolted to (manual p73 base, p117 link-1, p130 link-2, p162 link-3, p161 link-4, p192 link-5). The twin went from
 0.269 kg to **4.344 kg against 12.25 kg**; the agent judged the rest not fixable (see Shortcuts). No CAD document
 changed (`git diff --stat cad` is empty, twin-sync has no findings) and `scripts/precheck.sh` passes. The round cost
-about 0.46 M input tokens.
+about 0.46 M input tokens. The heavier arm sags the shoulder about 1° under the position gains, so the skills were
+retrained on this twin rather than the gains changed (see [Results](#results)).
 
 **What it can fix:** a cited value that differs from its quote or cell, a missing or wrong quantity its document states, a
 derived quantity (limits, DH offsets, link dimensions, gripper values, effort limits, motor bodies), a motor without a
@@ -82,13 +83,18 @@ check only compares a value with its own source).
 
 ### Results
 
-- **71.7% chained on the practice seed** (512 episodes, used once for the installed pair); about 72-74% on 2048 episodes
-  of a second validation seed (73.0% with the executor and judge). The pipeline guide's reference chain is 63%. Runs of
-  the same skills on the same episodes differ by 2-3 points (GPU contacts are not deterministic).
-- Installed: **pick** is iteration 700 of `runs/pick-fixhome`, **place** iteration 575 of `runs/place-seed1`, chosen by
-  chained score. Pick hands over in about 75-78% of episodes; place lands about 95% of handovers. A later pick that
-  screened higher on its own chained at 54-58% with place 575 (place does not transfer to its grasps), so it was not used.
-- Main failure causes (share of all episodes): `holding` lapsing while the cube is still lifted, about 10% (penetration
+Retrained on the twin with motor bodies (the v1 skills, trained without them, chain 4.1% on it):
+
+- **72.1% chained on the practice seed** (512 episodes, used once for the installed pair); **69.6% on 2048 episodes of a
+  second validation seed** (54321, executor and judge), the number the merge decision was fixed on in advance (65% or
+  more). The pipeline guide's reference chain is 63%. Runs of the same skills on the same episodes differ by 2-3 points
+  (GPU contacts are not deterministic). The v1 pair on the twin without motors: 71.7% practice, 73.0% on seed 54321.
+- Installed: **pick** is iteration 1275 of `runs/pick-motors` (warm-started from v1's pick, iteration 700, seed 3),
+  **place** iteration 700 of `runs/place-motors` (warm-started from v1's place, iteration 575, on a handover bank
+  re-recorded with the new pick), both chosen by chained score. Pick hands over in about 71-74% of episodes; place lands
+  about 97% of handovers. A second pick seed (seed 4, trained on Colab) screened higher on its own (80% against 73%) but
+  chained at 53-57% with place 575, against 68% for seed 3, so seed 3 was used.
+- Main failure causes, measured on the v1 pair (share of all episodes): `holding` lapsing while the cube is still lifted, about 10% (penetration
   over the 2 mm bound 6.4%, cube off the jaw faces 3.3%; the lapses come with a tilted grasp); cube dropped 6%; cube
   ejected beyond 1 m 6%; cube knocked away before the grasp 3%; place timing out on about 5% of handovers.
 
