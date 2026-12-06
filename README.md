@@ -83,17 +83,34 @@ check only compares a value with its own source).
 
 ### Results
 
-Retrained on the twin with motor bodies (the v1 skills, trained without them, chain 4.1% on it):
+**Read these on the same twin.** Adding the motor bodies made the task harder: the arm went from 0.269 kg to 4.344 kg
+and the shoulder sags about 1° under the same position gains, so the v1 skills fall from 73.0% to 5.6% chained. v1's
+73.0% was measured on the lighter twin and is not comparable with the numbers below. On the twin that is submitted, each
+step of the loop is measured on the same 2048 episodes of the second validation seed (54321), with the executor and
+judge:
 
-- **72.1% chained on the practice seed** (512 episodes, used once for the installed pair); **69.6% on 2048 episodes of a
-  second validation seed** (54321, executor and judge), the number the merge decision was fixed on in advance (65% or
-  more). The pipeline guide's reference chain is 63%. Runs of the same skills on the same episodes differ by 2-3 points
-  (GPU contacts are not deterministic). The v1 pair on the twin without motors: 71.7% practice, 73.0% on seed 54321.
+| Pair, on the twin with motor bodies | Chained | Pick hands over | Place given handover |
+|---|---|---|---|
+| v1 skills (pick 700, place 575), trained without motors | 5.6% | 6.3% | 88.4% |
+| Pick retrained (1275), place not yet (575) | 67.7% (67.9, 67.5) | 73.5% | 92.1% |
+| **Both retrained (pick 1275, place 700): installed** | **69.6%** (69.6, 69.5) | 71.7% | **97.1%** |
+| Pipeline guide's reference chain | 63% | | |
+
+Two-run rows are averages; runs of the same skills on the same episodes differ by up to 2-3 points (GPU contacts are not
+deterministic). Retraining pick did most of the recovery. Retraining place on a handover bank re-recorded with the new
+pick raised place from 92% to 97% of handovers (place timeouts from about 107 to 37 per 2048 episodes); the chained gain
+is smaller (+1.9 points, both runs above both of the earlier pair's) because pick, at about 72%, now caps the chain.
+
+- **72.1% chained on the practice seed** (512 episodes, used once for the installed pair). The merge into `main` was
+  decided by a rule written before any retraining result: 65% or more on seed 54321 (2048 episodes) merges the motor
+  version, otherwise the v1 version is submitted. For reference, the v1 pair on the lighter twin it was trained on
+  scored 73.0% on seed 54321 and 71.7% on the practice seed (tag `v1-submission`).
 - Installed: **pick** is iteration 1275 of `runs/pick-motors` (warm-started from v1's pick, iteration 700, seed 3),
   **place** iteration 700 of `runs/place-motors` (warm-started from v1's place, iteration 575, on a handover bank
   re-recorded with the new pick), both chosen by chained score. Pick hands over in about 71-74% of episodes; place lands
   about 97% of handovers. A second pick seed (seed 4, trained on Colab) screened higher on its own (80% against 73%) but
-  chained at 53-57% with place 575, against 68% for seed 3, so seed 3 was used.
+  chained at 53-57% with place 575, against 68% for seed 3, so seed 3 was used. Seed 4 with a place retrained on its
+  own handovers was not tried; it is listed as future work in [NOTES.md](NOTES.md).
 - Main failure causes, measured on the v1 pair (share of all episodes): `holding` lapsing while the cube is still lifted, about 10% (penetration
   over the 2 mm bound 6.4%, cube off the jaw faces 3.3%; the lapses come with a tilted grasp); cube dropped 6%; cube
   ejected beyond 1 m 6%; cube knocked away before the grasp 3%; place timing out on about 5% of handovers.
