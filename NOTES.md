@@ -116,6 +116,17 @@ executor and judge (`pickplace.rescore`).
 - **Final pair** (pick 1275, place 700): **69.6%** on seed 54321 (2048 episodes, executor and judge), at or above 65%,
   so `motor-bodies` merges into `main`. Practice seed, once: **72.1%** (pick 73.8%, place given handover 97.6%).
   `check_skill` passes for both, and `scripts/precheck.sh` passes.
+- **Before and after on the same twin** (2048 episodes of seed 54321, executor and judge; `.home/chain_pair.py`, log
+  `runs/place-motors/before_after.log`): the v1 pair 5.6% (pick 6.3%, place given handover 88.4%); pick 1275 with place
+  575 67.5% in a second run (67.9% in the first; place given handover 92.7%, 91.6%); pick 1275 with place 700 69.5% in a
+  second run (69.6% in the first; place given handover 97.4%, 96.7%). Place timeouts fall from 107 to 37-49 per 2048
+  episodes. The chained gain from retraining place is +1.9 points on two runs each, small next to the 2-3 point run
+  noise but in the same direction in all four runs; pick (about 72%) is what caps the chain.
+- **Future work, not done by choice: seed 4 with its own place.** Seed 4's pick hands over more often (79-82% on seed
+  54321 against 71-74%), so a place retrained on a seed-4 handover bank could chain higher than the installed pair. It
+  was not run because the pick was to be chosen, before any place retraining, by chaining with place 575 (fixed in
+  advance), and the result met the merge rule. The next step would be: re-record the bank with seed 4's `pick_1275`,
+  warm-start place from 575 on it, and compare its final pair with this one on 2048 episodes of seed 54321.
 
 ## Results (updated as the runs finish)
 
