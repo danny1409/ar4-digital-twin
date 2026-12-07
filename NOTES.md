@@ -49,7 +49,10 @@ should the repository be shared for grading?
 
 **Videos.** `media/` (see `media/README.md`): `pickplace/watch.py` records chained episodes and renders them. The committed
 `media/chain-successes.gif` shows four **selected** successes, not a random sample; the first-four-worlds and the
-pick-failure videos are produced locally by the same script.
+pick-failure videos are produced locally by the same script. They were re-recorded on the twin with motor bodies with the
+installed skills (pick 1275, place 700) on seed 77777 at 1920x1080; the colours (grey links, black motors, assumed PETG
+blue gripper, orange cube) are display-only, set on the played-back model in `watch.py`. The twin itself, `build.py`
+included, was not changed for the videos: the motor boxes were already drawn as visible, collision-free shapes.
 
 ## Motor bodies (branch `motor-bodies`, through `twin improve`)
 

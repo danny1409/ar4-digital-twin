@@ -37,9 +37,17 @@ from .env import DT, LIFT_HEIGHT, PickEnv    # noqa: E402
 from .sim import BODIES, Sim                 # noqa: E402
 from .train import skill_policy              # noqa: E402
 
-SPACING = 4.0                                 # m between the played-back worlds, so a camera sees only its own
-CAMERA = (0.85, -0.78, 0.62)                  # m: front right, above the table, far enough back for the raised arm
-LOOK_AT = (0.20, 0.05, 0.14)                  # m: between the arm's base, the cube's area and the box
+SPACING = 8.0                                 # m between the played-back worlds, so a camera sees only its own
+CAMERA = (0.78, -0.70, 0.32)                  # m: a 3/4 view from the front right, at about the arm's height
+LOOK_AT = (0.18, 0.04, 0.20)                  # m: between the arm's base, the cube's area and the box
+# Colours, cosmetic only (the viewer's per-shape palette is overwritten on the played-back model, not the twin):
+ALUMINIUM = (0.42, 0.44, 0.47)                # the base and the links (the viewer's light brightens it to a mid grey)
+MOTOR_BLACK = (0.05, 0.05, 0.06)              # the motor blocks, matte black
+PETG = (0.30, 0.62, 0.85)                     # the gripper: an assumed PETG blue; the kDB states a PETG density, not a colour
+CUBE = (0.95, 0.45, 0.10)                     # orange, so the cube stands out from the gripper
+BOX = (0.72, 0.60, 0.44)                      # the target box: a neutral tan
+ARM_BODIES = {"base"} | {f"link-{n}" for n in range(1, 7)}
+GRIPPER_BODIES = {"gripper_base", "jaw1", "jaw2"}
 REASONS = {2: "timed out", 3: "cube out of range", 4: "non-finite", 5: "precondition refused"}   # executor.py's codes
 
 
@@ -104,17 +112,48 @@ def label(rec: Recorder, world: int, t: int) -> tuple[str, tuple[int, int, int]]
     return f"world {world}  {'pick' if phase == 0 else 'place (after the handover)'}  {secs:.2f} s", (255, 255, 255)
 
 
-def render(rec: Recorder, worlds: list[int], tile: tuple[int, int], every: int = 1):
+def paint(model) -> None:
+    """Colour the played-back model: links aluminium grey, motor blocks matte black, the gripper PETG, the cube orange and
+    the box tan. The ground keeps the viewer's colour. Only the display colours of this model change."""
+    colours = model.shape_color.numpy()
+    body, labels = model.shape_body.numpy(), list(model.body_label)
+    for i, name in enumerate(model.shape_label):
+        owner = labels[int(body[i])] if body[i] >= 0 else ""
+        if name.endswith("_motor"):
+            colours[i] = MOTOR_BLACK
+        elif owner in ARM_BODIES:
+            colours[i] = ALUMINIUM
+        elif owner in GRIPPER_BODIES:
+            colours[i] = PETG
+        elif owner == "cube":
+            colours[i] = CUBE
+        elif owner == "box":
+            colours[i] = BOX
+    model.shape_color.assign(colours)
+
+
+def font(size: int):
+    from PIL import ImageFont
+
+    try:
+        return ImageFont.load_default(size=size)                     # Pillow 10.1 or later
+    except TypeError:
+        return ImageFont.load_default()
+
+
+def render(rec: Recorder, worlds: list[int], tile: tuple[int, int], every: int = 1, camera=CAMERA, target=LOOK_AT):
     """Frames (H, W, 3) uint8, the chosen worlds tiled 2 x 2, one per recorded step (or every `every` steps). Make one
     ViewerGL per process: a second one renders black in the headless EGL setup used here."""
     from newton.viewer import ViewerGL
 
     puppet = Sim(4, capture=False)                                    # a model to play the recorded poses into
+    paint(puppet.model)
     viewer = ViewerGL(headless=True, width=tile[0], height=tile[1])
     viewer.set_model(puppet.model)
     viewer.set_world_offsets((SPACING, SPACING, 0.0))
     offsets = viewer.world_offsets.numpy() if hasattr(viewer.world_offsets, "numpy") else np.asarray(viewer.world_offsets)
-    pitch, yaw = look(CAMERA, LOOK_AT)
+    pitch, yaw = look(camera, target)
+    bar, text_font = round(tile[1] * 0.06), font(round(tile[1] * 0.045))     # the label scales with the tile
     body_q = puppet.body_q.view(4, BODIES, 7)
     last = len(rec.poses) - 1
     for t in range(0, last + 1, every):
@@ -122,7 +161,7 @@ def render(rec: Recorder, worlds: list[int], tile: tuple[int, int], every: int =
             body_q[slot] = rec.poses[t][w].to(puppet.device)
         frame = Image.new("RGB", (2 * tile[0], 2 * tile[1]))
         for slot, w in enumerate(worlds):
-            cam = np.asarray(CAMERA) + offsets[slot]                   # the same view of each world, at its offset
+            cam = np.asarray(camera) + offsets[slot]                   # the same view of each world, at its offset
             viewer.set_camera(wp.vec3(*cam), pitch=pitch, yaw=yaw)
             viewer.begin_frame(t * DT)
             viewer.log_state(puppet.states[0])
@@ -130,8 +169,8 @@ def render(rec: Recorder, worlds: list[int], tile: tuple[int, int], every: int =
             img = Image.fromarray(viewer.get_frame().numpy())
             text, colour = label(rec, w, t)
             draw = ImageDraw.Draw(img)
-            draw.rectangle((0, 0, tile[0], 16), fill=(0, 0, 0))
-            draw.text((4, 3), text, fill=colour)
+            draw.rectangle((0, 0, tile[0], bar), fill=(0, 0, 0))
+            draw.text((8, round(bar * 0.12)), text, fill=colour, font=text_font)
             frame.paste(img, ((slot % 2) * tile[0], (slot // 2) * tile[1]))
         yield np.asarray(frame)
     viewer.close()
@@ -148,11 +187,17 @@ def main(argv=None) -> int:
                                                           "or --successes)")
     p.add_argument("--video", type=Path, help="an MP4 at 50 frames per second")
     p.add_argument("--gif", type=Path, help="a small GIF for a write-up: every third step, --gif-width wide")
-    p.add_argument("--tile", default="480x360", help="each world's view, WxH")
-    p.add_argument("--gif-width", type=int, default=400, help="the GIF's width in pixels (the whole 2 x 2 grid)")
+    p.add_argument("--tile", default="960x540", help="each world's view, WxH (the 2 x 2 grid is then 1920x1080)")
+    p.add_argument("--gif-width", type=int, default=800, help="the GIF's width in pixels (the whole 2 x 2 grid)")
+    p.add_argument("--camera", default=",".join(map(str, CAMERA)), help="camera position x,y,z in metres")
+    p.add_argument("--look-at", default=",".join(map(str, LOOK_AT)), help="the point the camera looks at, x,y,z in metres")
+    p.add_argument("--still", type=int, help="save the frame at this control step to --still-out and stop (to set the view)")
+    p.add_argument("--still-out", type=Path, default=Path("media/still.png"))
     args = p.parse_args(argv)
-    if not (args.video or args.gif):
-        p.error("give --video and/or --gif")
+    if not (args.video or args.gif or args.still is not None):
+        p.error("give --video and/or --gif, or --still")
+    camera = tuple(float(v) for v in args.camera.split(","))
+    target = tuple(float(v) for v in args.look_at.split(","))
     scan = args.scan or (128 if args.failures or args.successes else 4)
     env = PickEnv(scan, seed=args.seed)
     rec = Recorder(env)
@@ -171,11 +216,18 @@ def main(argv=None) -> int:
     gif_size = (args.gif_width, round(args.gif_width * h / w))        # the 2 x 2 grid, scaled down
     gif_frames = []
     out = None
-    if args.video:
+    if args.video and args.still is None:
         args.video.parent.mkdir(parents=True, exist_ok=True)
         out = imageio.get_writer(args.video, fps=round(1 / DT), codec="libx264", quality=7, macro_block_size=8)
     frame = None
-    for i, frame in enumerate(render(rec, worlds, (w, h))):           # one viewer for both outputs
+    for i, frame in enumerate(render(rec, worlds, (w, h), camera=camera, target=target)):   # one viewer for both outputs
+        if args.still is not None:
+            if i == args.still:
+                args.still_out.parent.mkdir(parents=True, exist_ok=True)
+                Image.fromarray(frame).save(args.still_out)
+                print("wrote", args.still_out, flush=True)
+                return 0
+            continue
         if out is not None:
             out.append_data(frame)
         if args.gif and i % 3 == 0:
