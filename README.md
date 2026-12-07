@@ -68,7 +68,9 @@ agent re-read each product page (net `Weight`, frame size, body length or motor 
 weight), found in the manual where each motor's housing is bolted and cited that sentence, then derived the bodies. The
 J1, J3, J4, J5 and J6 masses are the stated net weights (602, 694, 338, 450 and 380 g). J2's page states no weight, so its
 mass is a kDB formula: the mean bulk density of the geared units with weights (J1, J3, J4, J6: weight / (frame² ×
-length), 3875 kg/m³) times J2's 57 × 57 × 128 mm envelope, **1.611 kg**. Each motor sits on the link its housing is
+length), 3875 kg/m³) times J2's 57 × 57 × 128 mm envelope, **1.611 kg**. As an external cross-check only, J2's derived
+mass (1.611 kg) agrees within 2.4% with StepperOnline support's statement of approximately 1.65 kg (email, 2026-12-02);
+the kDB keeps the formula, which is reproducible from published pages. Each motor sits on the link its housing is
 bolted to (manual p73 base, p117 link-1, p130 link-2, p162 link-3, p161 link-4, p192 link-5). The twin went from
 0.269 kg to **4.344 kg against 12.25 kg**; the agent judged the rest not fixable (see Shortcuts). No CAD document
 changed (`git diff --stat cad` is empty, twin-sync has no findings) and `scripts/precheck.sh` passes. The round cost
@@ -100,6 +102,11 @@ Two-run rows are averages; runs of the same skills on the same episodes differ b
 deterministic). Retraining pick did most of the recovery. Retraining place on a handover bank re-recorded with the new
 pick raised place from 92% to 97% of handovers (place timeouts from about 107 to 37 per 2048 episodes); the chained gain
 is smaller (+1.9 points, both runs above both of the earlier pair's) because pick, at about 72%, now caps the chain.
+
+**Fresh seed, run after the decision.** Seed 54321 was also a selection seed, so after the merge both submissions were
+scored on seed 77777, which nothing was selected or trained on (2048 episodes, executor and judge, each pair on its own
+twin): the installed motor pair **68.9%** and the v1 pair (tag `v1-submission`, lighter twin) **72.3%**. The decision rule
+(65% or more merges) holds on both seeds.
 
 - **72.1% chained on the practice seed** (512 episodes, used once for the installed pair). The merge into `main` was
   decided by a rule written before any retraining result: 65% or more on seed 54321 (2048 episodes) merges the motor

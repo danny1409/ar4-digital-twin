@@ -61,7 +61,11 @@ pick-failure videos are produced locally by the same script.
   128 mm, J3 106 mm; J3's comparison table says 110.5 mm, which the agent was told not to read), or `motor_length` for the
   lead-screw motor (J5, 48 mm).
 - **J2's mass** = mean of weight / envelope over the geared units with weights (J1 3430, J3 3712, J4 4355, J6 4003 kg/m³;
-  mean 3875) × 57 × 57 × 128 mm = 1.611 kg, as a formula on `motors/j2.md`.
+  mean 3875) × 57 × 57 × 128 mm = 1.611 kg, as a formula on `motors/j2.md`. **External cross-check only:** J2's
+  derived mass (1.611 kg) agrees within 2.4% with StepperOnline support's statement of approximately 1.65 kg (reply to
+  a website chat, received by email on 2026-12-02: "The net weight of the 23HS22-2804D-YGS50-AR4 gear motor is
+  approximately 1.65 kg."). The email is not a document in `kdb/documents/`, so the kDB keeps the formula, which is
+  reproducible from the published product pages; the email is not committed and nothing in the kDB or `build.py` uses it.
 - **Mounts**, cited per motor: J1 base (p73 "Install motor assembly onto base"), J2 link-1 (p117 "...J2 motor mount plate
   to the J1 base platform"), J3 link-2 (p130 "Secure J3 motor assembly to J2 arm"), J4 link-3 (p162, the J4 motor mount
   block; the sentence does not name the housing, so link-3 is the agent's reading of the assembly order), J5 link-4 (p161
@@ -122,6 +126,12 @@ executor and judge (`pickplace.rescore`).
   second run (69.6% in the first; place given handover 97.4%, 96.7%). Place timeouts fall from 107 to 37-49 per 2048
   episodes. The chained gain from retraining place is +1.9 points on two runs each, small next to the 2-3 point run
   noise but in the same direction in all four runs; pick (about 72%) is what caps the chain.
+- **Fresh seed, run after the decision.** Seed 54321 was also a selection seed (the rescores that chose pick 1275 and
+  place 700 used it), so after the merge both submissions were scored on seed 77777, which nothing was selected or
+  trained on: 2048 episodes, executor and judge, each pair on its own twin (`.home/chain_pair.py seed=77777`; v1 from
+  the `v1-submission` tag). Motor pair **68.9%** (pick 71.0%, place given handover 97.0%); v1 pair **72.3%** (pick 75.9%,
+  place given handover 95.2%). This check did not decide anything; the rule's decision (65% or more merges) holds on
+  both seeds, and the motor pair's 3-4 point gap to v1 on its lighter twin is the same on both.
 - **Future work, not done by choice: seed 4 with its own place.** Seed 4's pick hands over more often (79-82% on seed
   54321 against 71-74%), so a place retrained on a seed-4 handover bank could chain higher than the installed pair. It
   was not run because the pick was to be chosen, before any place retraining, by chaining with place 575 (fixed in
