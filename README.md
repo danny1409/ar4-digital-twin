@@ -17,6 +17,9 @@ checks' findings back to an agent that fixes the kDB or the CAD. The twin weighs
 
 ![Four chained successes (selected, not a random sample); media/README.md says how it was recorded](media/chain-successes.gif)
 
+More recordings, each a GIF and a 1080p MP4 ([media/README.md](media/README.md)): [the first four worlds, whatever happened](media/chain.mp4)
+(one of four succeeded) and [four pick failures, selected](media/pick-failures.mp4).
+
 ### Results
 
 Chained success is the judge's rate over episodes in which the executor ran pick then place. 2048 episodes unless stated.
@@ -303,5 +306,5 @@ starter/                   the agents: twinagent/ (ingest, cad, gripper_cad, mot
 scripts/                   precheck.sh, motor_cad_check.py, twin_facts.py, chain_pair.py, run-gpu.sh
 src/ docker/ tests/        the course's tools (twin_tools, the checks), images and tests, with ours added (`tests/test_kin.py`, `test_plan_judge.py`)
 colab/                     train_pick.ipynb (the second pick seed)
-media/                     the GIF and the notes on how videos are recorded (videos stay local)
+media/                     the three recordings (GIF and 1080p MP4 each) and the notes on how they were made
 ```

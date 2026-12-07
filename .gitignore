@@ -22,8 +22,13 @@ credentials*
 # FreeCAD backups written when a document is re-saved
 *.FCBak
 
-# rendered videos stay local, anywhere; only the small GIF and the README are committed
+# rendered videos stay out of git, except the six recordings in media/ (see media/README.md)
 *.mp4
 media/*
 !media/README.md
 !media/chain-successes.gif
+!media/chain-successes.mp4
+!media/chain.gif
+!media/chain.mp4
+!media/pick-failures.gif
+!media/pick-failures.mp4

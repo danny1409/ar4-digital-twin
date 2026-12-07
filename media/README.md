@@ -14,12 +14,14 @@ the cube orange and the box tan. The camera is a 3/4 view from the front right a
 are the twin's own mass-only shapes (no collision), drawn at their cited sizes; they are centred on each joint's axis
 (see the README's Shortcuts), so they show where the mass is assumed to be, not where the real motors sit.
 
-| File | What it shows | In git |
+| File | What it shows | Size |
 |---|---|---|
-| `chain-successes.gif` | four chained successes, **selected** from 128 worlds (not a random sample) | yes |
-| `chain.mp4`, `chain.gif` | the first four worlds of the seed, whatever their outcome (1 of 4 succeeded in this recording) | no |
-| `chain-successes.mp4` | as the GIF, at 50 frames per second | no |
-| `pick-failures.mp4`, `.gif` | four worlds where pick dropped the cube after lifting it or ejected it beyond 1 m, **selected** from 128 worlds | no |
+| `chain-successes.gif`, `.mp4` | four chained successes, **selected** from 128 worlds (not a random sample); the MP4 is the 1920 x 1080 recording at 50 frames per second | 3.9 MB, 1.8 MB |
+| `chain.gif`, `.mp4` | the first four worlds of the seed, whatever their outcome (1 of 4 succeeded in this recording) | 2.8 MB, 1.5 MB |
+| `pick-failures.gif`, `.mp4` | four worlds where pick dropped the cube after lifting it or ejected it beyond 1 m, **selected** from 128 worlds | 3.3 MB, 1.5 MB |
+
+All six files are committed (about 15 MB in all); the GIFs play in the README on GitHub, the MP4s are the full-resolution recordings. Other
+videos you render with the commands below stay out of git (`.gitignore` allows only these files).
 
 The overall rates are in NOTES.md and the README's Results (about 69-70% chained for this pair on 2048 episodes; the
 128-world scans behind the selected videos came out at 59% and 71%). GPU contacts are not deterministic, so the same world
