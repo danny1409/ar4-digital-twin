@@ -296,7 +296,8 @@ cannot pass `--gpus`. `scripts/run-gpu.sh` runs the same `docker run` options pl
   come from the real motors, so the twin has motor-sized torques on a very light arm; expect it to
   respond far more briskly than the real one. Adding the motors as point masses would close most
   of the gap, but their masses are not stated in the allowed documents (the datasheets give no
-  weight), so it is not done.
+  weight), so it is not done. *Superseded: the six motors' product pages were later supplied and the motors were added
+  (twin 4.344 kg); see "Motor bodies" below.*
 
 ## link-1 is cut back to clear the table
 
