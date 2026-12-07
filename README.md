@@ -161,12 +161,35 @@ twin): the installed motor pair **68.9%** and the v1 pair (tag `v1-submission`, 
 - **Chosen or derived values**: d6 = 41 mm from the DH workbook where the manual's image shows 36.25; the DH theta
   offsets derived from the workbook's example pose; joint limits parsed from the workbook's range strings in code.
 - **The CAD assembly does not articulate** (rigid copies at q = 0, which is all `twin-sync` checks).
+- **J4's motor mount is the agent's reading.** The manual sentence it cites (p162, "Install J4 motor mount / limit switch
+  contact block") names the J4 motor mount block but not the housing it bolts to, so link-3 is the agent's reading of the
+  assembly order. The other five mounts are stated in the cited sentence.
+- **How the skills are trained is simplified** (the scoring is not: the executor and the judge run the full chain).
+  Every pick episode starts from one fixed home pose with the tool straight down ([0, 18.86, 33.09, 0, 38.05, 0] deg), not
+  from wherever the arm was. Place is not trained after pick, end to end: it resets from a **bank of recorded handover
+  states** (`pickplace/handover_bank.py`: the joint, cube and box state at each successful handover of a given pick skill,
+  recorded on a training seed), so a place skill is tied to the grasps of the pick skill that made its bank (a second pick
+  seed that picked better chained far worse with the old place for this reason). Both installed skills were warm-started
+  from the v1 skills' checkpoints rather than trained from scratch on the heavier twin, and were chosen by screening
+  checkpoints on validation seeds (12345, then 54321); the practice seed was used once, on the final pair.
+- **The installed pair is worse on its own twin than v1 was on the lighter one** (69.6% against 73.0% on seed 54321; see
+  Results): pick hands over in about 72% of episodes and no further training was done to close that.
+- **The videos show selected episodes** where stated (`chain-successes`, `pick-failures`), and their colours (the gripper's
+  PETG blue is assumed, since the kDB states PETG's density but no colour) are display-only; see `media/README.md`.
 
 ### Not implemented
 
 - The live browser viewer (`watch.py --live` with ViewerViser); videos are recorded instead.
 - Real link shapes, bearings and hardware (masses not stated in the allowed documents); motors are boxes, not CAD.
 - An articulated CAD assembly.
+- Motor CAD documents: the motors are boxes in `build.py`. Drawing them in FreeCAD (in a subfolder such as `cad/motors/`,
+  so `twin-sync` is unaffected) and a closer fit of the heavier twin to the manual's 12.25 kg are later steps.
+- A second pick seed with its own retrained place. Seed 4 (trained on Colab) picked better than the installed seed 3 (80%
+  against 73% on validation) but chained worse with place 575; a place retrained on seed 4's handover bank was not tried
+  (NOTES.md, "Future work").
+- A better grasp than the installed one: about 30% of episodes still fail, almost all in pick (see the failure causes under
+  Results); the `holding` predicate's 2 mm penetration bound under the sourced 126.6 N jaw force is an open question for
+  course staff.
 - The scripted controller's numbers in NOTES.md predate an IK fix and have not been re-measured (marked there).
 
 ### How it was built
