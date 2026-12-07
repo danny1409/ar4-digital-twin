@@ -1,0 +1,12 @@
+{
+ "link": "motors/j4.md",
+ "fcstd": "/work/.home/out/j4_motor.FCStd",
+ "mesh": "/work/.home/out/j4_motor.stl",
+ "expected_volume_mm3": 73289.7,
+ "expected_size_mm": [
+  28.0,
+  28.0,
+  112.5
+ ],
+ "expected_through_holes": 0
+}

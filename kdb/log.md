@@ -119,3 +119,11 @@
 - links/link-3.md#j4_motor_density: 4354.77 kg/m^3 (the J4 motor box, mounted on this link)
 - links/link-4.md#j5_motor_density: 5314.63 kg/m^3 (the J5 motor box, mounted on this link)
 - links/link-5.md#j6_motor_density: 4002.63 kg/m^3 (the J6 motor box, mounted on this link)
+
+## 2026-12-06
+- ingested /documents/j1-17HS15-1684D-EG10-AR4-product-page.pdf: 6 quantities into 1 pages (motors/j1.md)
+- ingested /documents/j2-23HS22-2804D-YGS50-AR4-product-page.pdf: 5 quantities into 1 pages (motors/j2.md)
+- ingested /documents/j3-17HS15-1684D-EG50-AR4-product-page.pdf: 6 quantities into 1 pages (motors/j3.md)
+- ingested /documents/j4-11HS20-0674D-EGS16-AR4-product-page.pdf: 5 quantities into 1 pages (motors/j4.md)
+- ingested /documents/j5-17LS19-1684E-200G-AR4-product-page.pdf: 7 quantities into 1 pages (motors/j5.md)
+- ingested /documents/j6-14HS11-1004D-EGS20-AR4-product-page.pdf: 4 quantities into 1 pages (motors/j6.md)

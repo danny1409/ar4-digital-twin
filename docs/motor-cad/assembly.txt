@@ -1,0 +1,22 @@
+OVERLAP j1_motor outside the twin's box (1081 mm3): no other part
+OVERLAP j2_motor outside the twin's box (5388 mm3): no other part
+OVERLAP j3_motor outside the twin's box (1081 mm3): no other part
+OVERLAP j4_motor outside the twin's box (770 mm3): no other part
+OVERLAP j5_motor outside the twin's box (10308 mm3): no other part
+OVERLAP j6_motor outside the twin's box (1005 mm3): gripper_base 892 mm3
+ASSEMBLED base          at (    0.00,     0.00,     0.00) mm volume     1738.8 mm3  bbox z[0.0,25.4]
+ASSEMBLED link-1        at (   64.20,     0.00,   169.77) mm volume    11657.1 mm3  bbox z[157.1,182.5]
+ASSEMBLED link-2        at (   64.20,    -0.00,   474.77) mm volume    20879.1 mm3  bbox z[169.8,474.8]
+ASSEMBLED link-3        at (   64.20,    -0.00,   474.77) mm volume     1738.8 mm3  bbox z[474.8,500.2]
+ASSEMBLED link-4        at (  286.83,    -0.00,   474.77) mm volume    15240.4 mm3  bbox z[462.1,487.5]
+ASSEMBLED link-5        at (  286.83,    -0.00,   474.77) mm volume     1738.8 mm3  bbox z[474.8,500.2]
+ASSEMBLED link-6        at (  327.83,    -0.00,   474.77) mm volume     2806.7 mm3  bbox z[462.1,487.5]
+ASSEMBLED gripper_base  at (  327.83,    -0.00,   474.77) mm volume    59875.2 mm3  bbox z[444.8,504.8]
+ASSEMBLED jaw1          at (  354.23,    -0.00,   466.06) mm volume    16592.0 mm3  bbox z[458.3,473.8]
+ASSEMBLED jaw2          at (  354.23,    -0.00,   483.49) mm volume    16592.0 mm3  bbox z[475.8,491.2]
+ASSEMBLED j1_motor      at (    0.00,     0.00,     0.00) mm volume   168660.7 mm3  bbox z[-45.2,71.2]
+ASSEMBLED j2_motor      at (   64.20,     0.00,   169.77) mm volume   421259.8 mm3  bbox z[141.3,198.3]
+ASSEMBLED j3_motor      at (   64.20,    -0.00,   474.77) mm volume   188064.7 mm3  bbox z[453.8,495.8]
+ASSEMBLED j4_motor      at (   64.20,    -0.00,   474.77) mm volume    73289.7 mm3  bbox z[460.8,488.8]
+ASSEMBLED j5_motor      at (  286.83,    -0.00,   474.77) mm volume    94980.4 mm3  bbox z[453.8,495.8]
+ASSEMBLED j6_motor      at (  286.83,    -0.00,   474.77) mm volume    95942.8 mm3  bbox z[457.3,492.3]

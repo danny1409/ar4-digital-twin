@@ -65,19 +65,9 @@ def search_manual(root: Path, pattern: str, limit: int = 40) -> list[str]:
 
 
 def _with_mount_line(fm: dict) -> str:
-    body = _body(fm)
-    src = fm.get("mount_source")
-    if not src:
-        return body
-    line = f"- mounted on [{fm['mount'].split('/')[-1].removesuffix('.md')}]({fm['mount']})[^{src}]"
-    body = body.replace(f"- also stated in[^{src}]\n", "")
-    head, sep, rest = body.partition("\n\n")
-    lines = rest.split("\n")
-    at = next((i for i, ln in enumerate(lines) if ln.startswith("[^")), len(lines))  # before the footnotes
-    while at > 0 and lines[at - 1] == "":
-        at -= 1
-    lines.insert(at, line)
-    return head + sep + "\n".join(lines)
+    """The page's body. ingest._body renders the 'mounted on' line itself from the page's mount and mount_source, so an ingest
+    after the mount was cited (the shaft quantities, for one) keeps it."""
+    return _body(fm)
 
 
 def _highlight_atomic(root: Path, page: int, quote: str, sid: str, bbox: list[float]) -> bool:

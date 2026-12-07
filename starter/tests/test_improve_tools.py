@@ -4,7 +4,7 @@ from kdb_tools.config import Config
 
 from twinagent import improve
 
-CAD_TOOLS = {"rebuild_link_cad", "rebuild_gripper_cad", "assemble_and_guisave"}
+CAD_TOOLS = {"rebuild_link_cad", "rebuild_gripper_cad", "rebuild_motor_cad", "assemble_and_guisave", "assemble_motors_and_guisave"}
 KDB_TOOLS = {"reingest", "rewrite_joint_limits", "derive", "search_manual", "read_manual_page", "cite_motor_mount"}
 
 
@@ -29,3 +29,5 @@ def test_grouping():
     sync = improve.Finding(id="F1", source="twin-sync", rule="sync.value", where="cad/link-2.FCStd", message="")
     mass = improve.Finding(id="F2", source="sanity", rule="mass.gap", where="twin/build.py", message="")
     assert improve.is_cad(sync) and not improve.is_cad(mass)
+    drift = improve.Finding(id="F3", source="motor-cad", rule="motor-cad.drift", where="cad/motors/j3.FCStd", message="")
+    assert improve.is_cad(drift)                                  # a motor document finding gets the FreeCAD tools, not the kDB's

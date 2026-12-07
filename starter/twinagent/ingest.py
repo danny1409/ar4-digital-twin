@@ -98,9 +98,14 @@ INSTRUCTIONS = (
     "net weight from the line 'Weight: ...' (unit g or kg exactly as written: 'Weight: 694g' is 694 g, 'Weight: "
     "0.38kg' is 0.38 kg; never a Gross Weight, a package or shipping weight); frame_size in mm, the side of the "
     "square frame ('Frame Size: 42 x 42mm' or 'Frame Size(mm) Nema 17 (42 x 42)' is 42 mm); body_length in mm from "
-    "'Body Length: ...'; motor_length and gearbox_length in mm from 'Motor Length: ...' and 'Gearbox Length: ...'. "
-    "Skip shaft, key-way, lead, cable and lead-screw lengths, torques and currents, and every row of the tables "
-    "comparing other models.\n"
+    "'Body Length: ...'; motor_length and gearbox_length in mm from 'Motor Length: ...' and 'Gearbox Length: ...'; "
+    "shaft_diameter and shaft_length in mm, the motor's output shaft, from 'Front Shaft Diameter: Φ8mm' and "
+    "'Front Shaft Length: 21.5mm' (or 'Shaft Diameter: Φ14mm' and 'Shaft Length: 35mm'; the number after Φ is the "
+    "diameter). For the lead-screw motor the output shaft is its lead screw: shaft_diameter from 'Lead Screw Diameter: "
+    "Φ8mm(0.315\")' and shaft_length from 'Lead Screw Length: 200mm(7.874\")', in mm, ignoring the inches in "
+    "brackets. Where the page has a rear shaft, rear_shaft_diameter and rear_shaft_length in mm from 'Rear Shaft "
+    "Diameter: ...' and 'Rear Shaft Length: ...'. Quote each value's own line. Skip key-way, lead (pitch) and cable "
+    "lengths, torques and currents, and every row of the tables comparing other models.\n"
     "- For a material datasheet, the entity is the alloy and temper, such as Aluminum 6061-T6, and page_type "
     "Material. Record only its density, in g/cm^3 (g/cc is the same unit). A property table's row label and value "
     "sit in separate cells, so quote the value cell alone, such as 2.7 g/cc.\n"
@@ -284,7 +289,10 @@ def _body(fm: dict) -> str:
         lines.append(f"- {name}: {q.get('value')} {q.get('unit')}{mark}")
     for sid in sources:  # sources no quantity uses still get cited, so none is left unused
         if sid not in cited:
-            lines.append(f"- also stated in[^{sid}]")
+            if sid == fm.get("mount_source") and fm.get("mount"):     # a motor's mount: the manual sentence that says it
+                lines.append(f"- mounted on [{fm['mount'].split('/')[-1].removesuffix('.md')}]({fm['mount']})[^{sid}]")
+            else:
+                lines.append(f"- also stated in[^{sid}]")
             cited.append(sid)
     lines.append("")
     lines += [_footnote(sources[sid]) for sid in dict.fromkeys(cited) if sid in sources]

@@ -13,6 +13,7 @@ This section describes this submission. The course's own README follows it, unch
 | The agent (Pydantic AI) that writes the kDB and drives FreeCAD | `starter/twinagent/` | as above; `twin cad links/<link>.md`, `twin cad-gripper base\|jaw1\|jaw2` |
 | Parametric FreeCAD links and meshes, the assembly | `cad/*.FCStd`, `cad/*.stl`, `cad/ar4.FCStd` (`starter/twinagent/assemble.py`) | `docker/run.sh twin-guisave`, `docker/run.sh twin-sync` |
 | Gripper documents (checked by us; the grader does not) | `cad/gripper/` | `docker/run.sh twin-sync cad/gripper` |
+| Motor documents, one per joint, and the arm with the motors (checked by us; the grader does not) | `cad/motors/j1.FCStd` ... `j6.FCStd` with their STLs; `cad/with-motors/ar4-with-motors.FCStd` (`starter/twinagent/motor_cad.py`, `assemble_motors.py`); the drift check `scripts/motor_cad_check.py` | `twin cad-motor j3`; `docker/run.sh freecadcmd /work/starter/twinagent/assemble_motors.py`; `docker/run.sh twin-sync cad/motors` |
 | Newton twin | `twin/build.py` | `docker/run.sh twin-check twin/build.py` |
 | PDDL task, as in the pipeline guide, and the plan | `pddl/domain.pddl`, `pddl/problem.pddl`, `pickplace/plan.py` (parsed with `pddl` 0.5.1, planned by search) | `tests/test_plan_judge.py` |
 | Predicates on Newton state | `pickplace/predicates.py`, read through `pickplace/state.py` | used by the environments, the executor and the judge |
@@ -41,7 +42,7 @@ This is the README diagram's "findings to fix" arrow, run by the project's own a
    (formulas over cited values), citing a manual sentence for where a motor is bolted, rebuilding a link or gripper
    document in FreeCAD over MCP, re-assembling and GUI-saving. It never types a number into the kDB. It applies one fix
    per finding, or marks it not fixable and says what source would be needed. **The tools depend on the finding**, in
-   code, not only in the prompt: each round runs the agent once per group, and FreeCAD findings (twin-sync) get only the
+   code, not only in the prompt: each round runs the agent once per group, and FreeCAD findings (twin-sync, motor-cad) get only the
    FreeCAD tools while every other finding (kDB, twin-check, mass, motors) gets only the kDB tools, so a mass or motor
    fix cannot write a CAD document. A rebuilt link document must also match its own page's tube volume, must be written
    during that run, goes only to the link that was asked for, and is put back if twin-sync then finds it out of sync.
@@ -77,9 +78,37 @@ changed (`git diff --stat cad` is empty, twin-sync has no findings) and `scripts
 about 0.46 M input tokens. The heavier arm sags the shoulder about 1° under the position gains, so the skills were
 retrained on this twin rather than the gains changed (see [Results](#results)).
 
+**Motor CAD** ([docs/motor-cad/](docs/motor-cad/log.md), branch `motor-cad`). The same project agent that drew the links and the
+gripper (Pydantic AI, FreeCAD over MCP, an output validator; no FreeCAD written by hand) drew each motor as its own document in
+`cad/motors/` (`j1.FCStd` ... `j6.FCStd`, with STLs): the motor body (frame × frame × motor length), the gearbox section where
+the page gives a gearbox length, and the output **shaft** as a cylinder (J1 Φ8 × 21.5 mm, J2 Φ14 × 35, J3 Φ8 × 21.5, J4 Φ7 × 20,
+J6 Φ8 × 20). The shaft diameters and lengths are in the kDB, ingested by the project's ingest agent from the product pages, each
+cited to its own line. **J5's long rod is its lead screw, not an output shaft**: J5 is the linear actuator that drives the joint,
+and its page states `Lead Screw Diameter: Φ8mm` and `Lead Screw Length: 200mm`, so the document's pad is named `Pad_lead_screw`
+(the check requires it); the same page's rear shaft (Φ5 × 13 mm) is drawn too. Every dimension is in the document's `kDB`
+spreadsheet, bound to the motor page's cited quantities (`/motors/jN.md#frame_size`, ...), and every sketch dimension, pad length
+and offset is an expression over those rows: no typed numbers. `cad/with-motors/ar4-with-motors.FCStd` is `cad/ar4.FCStd`'s arm
+with each motor document placed at the DH frame of the joint it drives, which is where `twin/build.py` puts the motor's box. Its
+document is not in `cad/` because the grader's `twin-sync` reads every document in `cad/`: with a document there that is neither a
+link nor the assembly it reports three findings, so `cad/motors/` and `cad/with-motors/` are subfolders (as `cad/gripper/` is) and
+`twin-sync` on `cad/` still reports 0 findings and 8 documents. **None of this is in the simulation**: `twin/build.py`, the skills
+and every mass the twin uses are unchanged (the twin still weighs 4.344 kg; the drawn shafts are not in it, and the box is still
+the cited net weight over frame × frame × envelope length). Layout is an assumption, since the pages give lengths and diameters
+but not positions: the drawing's origin is the driven joint's axis frame, the twin's box is centred on it, the drawn body sits flush
+against the box's output (+z) face and the shaft leaves that face, so the 4.5 mm (J1) and 6.5 mm (J4) by which the product page's
+body length exceeds motor + gearbox stay undrawn at the rear; the gearbox's cross-section is the motor's frame. In the assembly the
+shafts pass through no other part except J6's, which goes 892 mm³ into the gripper's base block (the links are thin placeholder
+tubes); that is only what the drawing shows. `scripts/motor_cad_check.py` keeps the documents from drifting from the twin: it reads
+each saved document and reports a finding if a spreadsheet row differs from the kDB value `build.py` uses (`frame_size`,
+`envelope_length`) or any quantity a part needs, a number is typed into a sketch or pad, the STL's bounding box is wrong, a motor
+is missing, or a motor in the assembly is misplaced. `twin improve` gathers those findings (source `motor-cad`, which unlocks only
+the FreeCAD tools, not the kDB's) and its `rebuild_motor_cad` tool redraws the motor and keeps the old files if the new one still
+fails; `scripts/precheck.sh` runs the same check, `twin-sync cad/motors` and the GUI-save check.
+
 **What it can fix:** a cited value that differs from its quote or cell, a missing or wrong quantity its document states, a
 derived quantity (limits, DH offsets, link dimensions, gripper values, effort limits, motor bodies), a motor without a
-body when its product page is present, a CAD document out of sync with the kDB or saved without the GUI. **What it cannot fix:** anything that needs a source the project does not have (the mass gap,
+body when its product page is present, a CAD document out of sync with the kDB or saved without the GUI, a motor document that
+drifted from the kDB values the twin uses. **What it cannot fix:** anything that needs a source the project does not have (the mass gap,
 real link shapes), errors in `twin/build.py` or in our own code, and a wrong value whose wrong quote was cited (the quote
 check only compares a value with its own source).
 
@@ -127,12 +156,14 @@ twin): the installed motor pair **68.9%** and the v1 pair (tag `v1-submission`, 
 - **Links are placeholder tubes**: every link is the one citable cross-section (the J4 shaft tube, 1 in OD, 0.035 in
   wall), as long as its DH offset; links with no offset and the base are short stubs; link-1 is cut back 6 mm so it
   clears the table. Real link shapes are not modeled.
-- **Motor bodies are kDB-bound primitives in `build.py`**, not CAD documents: one box per motor, frame × frame ×
-  length, with a density from the mount link's page (`jN_motor_density`) so density × volume is the motor's cited
-  mass. twin-sync compares only the link documents, so the links' CAD is untouched. The manual says which part each
+- **Motor bodies are kDB-bound primitives in `build.py`**: one box per motor, frame × frame × length, with a density from
+  the mount link's page (`jN_motor_density`) so density × volume is the motor's cited mass. The motors are also drawn as CAD
+  documents (Motor CAD above), but those are separate drawings (`cad/motors/`): the simulation uses the boxes, not the documents
+  or the shafts. twin-sync compares only the link documents, so the links' CAD is untouched. The manual says which part each
   motor bolts to but not where on it (that is only in the photos), so each box is **centred on the axis of the joint it
   drives**, its length along that axis, and it **carries mass and inertia only, with no collision shape**. J5's box is
-  its 48 mm motor; its 200 mm lead screw is in the stated weight but not in the box. J2's mass is the bulk-density
+  its 48 mm motor; its 200 mm lead screw is in the stated weight but not in the box (it is drawn in J5's CAD document, not
+  simulated). The shafts are in no mass either: the stated net weights are used as they are. J2's mass is the bulk-density
   formula above, not a stated weight.
 - **The twin weighs 4.344 kg against the manual's 12.25 kg** (arm and base 4.226 kg, gripper 0.118 kg). The 7.9 kg
   left is what has no allowed source: the link structure is the placeholder 1 in aluminium tube (about 0.15 kg in all)
@@ -180,10 +211,12 @@ twin): the installed motor pair **68.9%** and the v1 pair (tag `v1-submission`, 
 ### Not implemented
 
 - The live browser viewer (`watch.py --live` with ViewerViser); videos are recorded instead.
-- Real link shapes, bearings and hardware (masses not stated in the allowed documents); motors are boxes, not CAD.
-- An articulated CAD assembly.
-- Motor CAD documents: the motors are boxes in `build.py`. Drawing them in FreeCAD (in a subfolder such as `cad/motors/`,
-  so `twin-sync` is unaffected) and a closer fit of the heavier twin to the manual's 12.25 kg are later steps.
+- Real link shapes, bearings and hardware (masses not stated in the allowed documents); the motors in the simulation are
+  boxes (their CAD drawings, with shafts and the J5 lead screw, are in `cad/motors/` and are not simulated).
+- An articulated CAD assembly (`cad/ar4.FCStd` and `cad/with-motors/ar4-with-motors.FCStd` are rigid copies at q = 0).
+- Motor detail the pages do not give: where each motor sits on its link, which end of the body its output is on (assumed, see
+  Motor CAD), a gearbox cross-section other than the motor's frame, and the rear 4.5 mm (J1) and 6.5 mm (J4) of body length. A
+  closer fit of the heavier twin to the manual's 12.25 kg is a later step.
 - A second pick seed with its own retrained place. Seed 4 (trained on Colab) picked better than the installed seed 3 (80%
   against 73% on validation) but chained worse with place 575; a place retrained on seed 4's handover bank was not tried
   (NOTES.md, "Future work").

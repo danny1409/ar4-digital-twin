@@ -33,7 +33,7 @@ from pydantic import BaseModel, Field
 from pydantic_ai import Agent, RunContext
 from pydantic_ai.usage import UsageLimits
 
-from . import cad, dh, dims, effort, freecad, gripper, gripper_cad, ingest, limits, motors, pages
+from . import cad, dh, dims, effort, freecad, gripper, gripper_cad, ingest, limits, motor_cad, motors, pages
 from .settings import settings
 
 MASS_RATIO = 0.5          # the twin's mass below this share of the manual's robot weight is a finding
@@ -165,6 +165,23 @@ def _fact_findings(repo: Path) -> list[Finding]:
     return found
 
 
+def _motor_cad_findings(repo: Path) -> list[Finding]:
+    """The motor CAD documents (cad/motors/) against the kDB values twin/build.py uses, by scripts/motor_cad_check.py in the
+    container: a missing document, a spreadsheet row that no longer equals the kDB, a typed number, a stale mesh or a
+    misplaced motor in cad/with-motors/."""
+    try:
+        out = subprocess.run(["docker/run.sh", "python", "scripts/motor_cad_check.py", "--json"], cwd=repo, capture_output=True,
+                             text=True, timeout=CHECK_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return [Finding(id="", source="motor-cad", rule="tool.failed", where="scripts/motor_cad_check.py",
+                        message=f"ran longer than {CHECK_TIMEOUT} s")]
+    lines = [ln for ln in out.stdout.splitlines() if ln.startswith("{")]
+    if not lines:
+        return [Finding(id="", source="motor-cad", rule="tool.failed", where="scripts/motor_cad_check.py", message=out.stderr[-400:])]
+    return [Finding(id="", source="motor-cad", rule=str(f.get("rule", "")), where=str(f.get("path", "")),
+                    message=str(f.get("message", ""))) for f in json.loads(lines[-1]).get("findings", [])]
+
+
 def _motor_findings(kdb: Path) -> list[Finding]:
     """A motor whose product page is in documents/ but whose body is not in the twin: what its page still lacks."""
     out = []
@@ -204,7 +221,7 @@ def _read_fm(path: Path) -> tuple[dict, str]:
 
 
 def gather(repo: Path, kdb: Path) -> list[Finding]:
-    found = _tool_findings(repo) + _quote_findings(kdb) + _motor_findings(kdb) + _fact_findings(repo)
+    found = _tool_findings(repo) + _quote_findings(kdb) + _motor_findings(kdb) + _motor_cad_findings(repo) + _fact_findings(repo)
     for i, f in enumerate(found, 1):
         f.id = f"F{i}"
     return found
@@ -224,6 +241,10 @@ Rules:
   first to see the source). A missing joint limit: rewrite_joint_limits. A wrong formula quantity: the matching derive.
 - A CAD document out of sync with the kDB (twin-sync sync.value, sync.free, sync.export): rebuild_link_cad for that link
   (or rebuild_gripper_cad), then assemble_and_guisave. A document saved without the GUI: assemble_and_guisave.
+- A motor document that drifted from the kDB (motor-cad.drift, .unused, .typed, .mesh, .missing, .no-sheet, .foreign):
+  rebuild_motor_cad for that joint ("j3"), which redraws cad/motors/jN.FCStd from motors/jN.md with the CAD agent and keeps
+  the old files if the rebuilt one still fails the check; then assemble_motors_and_guisave. A motor-cad.assembly finding
+  (a motor misplaced in cad/with-motors/) needs only assemble_motors_and_guisave.
 - A motor not in the twin (motor.no-body): reingest its product page (the document the finding names, every page) so
   its page has weight, frame_size and body_length (or motor_length and gearbox_length); find where the motor's housing
   or mount is bolted with search_manual (such as "J3 motor" or "motor mount"), and cite that sentence with
@@ -263,7 +284,7 @@ def _locked(lock: threading.Lock, fn):
     return run
 
 
-CAD_SOURCES = ("twin-sync",)  # findings about the FreeCAD documents; only these unlock the FreeCAD tools
+CAD_SOURCES = ("twin-sync", "motor-cad")  # findings about the FreeCAD documents; only these unlock the FreeCAD tools
 
 
 def is_cad(f: Finding) -> bool:
@@ -405,6 +426,49 @@ def make_agent(cfg: Config, kind: Literal["kdb", "cad"] = "kdb") -> Agent[Deps, 
             return (await _in_thread(_locked(CAD_WRITE, build))).model_dump_json()
         except Exception as e:
             return f"rebuild_gripper_cad failed: {type(e).__name__}: {str(e)[:300]}"
+
+    @cad_tool
+    async def rebuild_motor_cad(ctx: RunContext[Deps], joint: Literal["j1", "j2", "j3", "j4", "j5", "j6"]) -> str:
+        """Redraw one motor's document and mesh in cad/motors/ from its Motor page with the CAD agent (FreeCAD over MCP). Run
+        assemble_motors_and_guisave afterwards. If scripts/motor_cad_check.py still reports that motor, the previous files are
+        put back (or the new ones removed, when there were none) and the rebuild is reported as failed."""
+        cfg = _config(ctx.deps.config_path)
+        files = [ctx.deps.repo / "cad" / "motors" / f"{joint}{s}" for s in (".FCStd", ".stl")]
+
+        def guarded() -> str:
+            before = {p: p.read_bytes() for p in files if p.is_file()}
+
+            def restore(why: str) -> str:
+                for p in files:
+                    if p in before:
+                        p.write_bytes(before[p])
+                    elif p.is_file():
+                        p.unlink()
+                return f"rebuild_motor_cad failed, previous {joint} files restored: {why}"
+
+            try:
+                tools = freecad.toolset(_freecad_command(ctx.deps.config_path), cwd=str(ctx.deps.repo))
+                part = motor_cad.build_part(motor_cad.make_agent(model_from(cfg), tools, joint, settings(cfg)), ctx.deps.repo,
+                                            ctx.deps.kdb, joint)
+            except Exception as e:
+                return restore(f"{type(e).__name__}: {str(e)[:300]}")
+            bad = [f for f in _motor_cad_findings(ctx.deps.repo) if f.where.endswith((f"{joint}.FCStd", f"{joint}.stl"))]
+            if bad:
+                return restore("; ".join(f"{f.rule}: {f.message}" for f in bad)[:400])
+            return part.model_dump_json()
+
+        return await _in_thread(_locked(CAD_WRITE, guarded))
+
+    @cad_tool
+    def assemble_motors_and_guisave(ctx: RunContext[Deps]) -> str:
+        """Re-assemble cad/with-motors/ar4-with-motors.FCStd (cad/ar4.FCStd's arm with each motor document placed where
+        build.py puts its box) and save the motor documents and the assembly with GUI FreeCAD. It never changes cad/ar4.FCStd."""
+        with CAD_WRITE:
+            a = subprocess.run(["docker/run.sh", "freecadcmd", "/work/starter/twinagent/assemble_motors.py"], cwd=ctx.deps.repo,
+                               capture_output=True, text=True)
+            g = [subprocess.run(["docker/run.sh", "twin-guisave", d], cwd=ctx.deps.repo, capture_output=True, text=True)
+                 for d in ("cad/motors", "cad/with-motors")]
+        return f"assemble exit {a.returncode}; guisave exit {[x.returncode for x in g]}: {g[-1].stdout[-300:]}"
 
     @cad_tool
     def assemble_and_guisave(ctx: RunContext[Deps]) -> str:

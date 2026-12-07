@@ -32,6 +32,20 @@ def _kdb(tmp_path, specs=SPECS):
     return tmp_path
 
 
+def test_a_rebuilt_body_keeps_the_mount_sentence():
+    """An ingest after the mount was cited (the shaft quantities from the product page) rebuilds the body from the page's own
+    quantities and sources; it used to turn the manual sentence into 'also stated in' and drop 'mounted on'."""
+    from twinagent.ingest import _body
+
+    fm = {"type": "Motor", "title": "J3 motor", "quantities": {"frame_size": {"value": 42, "unit": "mm", "source": "page"}},
+          "sources": [{"id": "page", "resource": "/documents/p.pdf", "page": 4, "quote": "Frame Size: 42 x 42mm"},
+                      {"id": "manual-p130-x", "resource": "/documents/m.pdf", "page": 130, "quote": "Secure J3 motor assembly"}],
+          "mount": "/links/link-2.md", "mount_source": "manual-p130-x"}
+    body = _body(fm)
+    assert "- mounted on [link-2](/links/link-2.md)[^manual-p130-x]" in body and "also stated in" not in body
+    assert _body({k: v for k, v in fm.items() if k not in ("mount", "mount_source")}).count("also stated in[^manual-p130-x]") == 1
+
+
 def _q(root, rel):
     return yaml.safe_load((root / rel).read_text().split("---")[1])["quantities"]
 

@@ -1,0 +1,35 @@
+== okf-validate kdb (ar4 profile)
+WARNING action.no-lake         .: no [lake] in kdb.toml, so edits made outside an action are not detected
+okf-validate: 0 errors, 1 warnings
+   ok
+== okf-ground kdb
+okf-ground: 0 errors, 0 warnings
+   ok
+== twin-sync (cad/ against kdb/)
+0 findings; documents 8
+   ok
+== twin-check twin/build.py
+0 findings; bodies 10, joints 10, dofs 8, kdb_reads 105, kinematics full chain, gripper ok, drop_seconds 1.0, grasp_open_drop_m 0.1964447796344757, grasp_penetration_m 3.1548596979345464e-05, grasp_slip_m 0.0
+   ok
+== check_skill skills/pick.pt
+no problems
+   ok
+== check_skill skills/place.pt
+no problems
+   ok
+== twin-sync cad/gripper (against kdb/)
+0 findings; documents 3
+   ok
+== gripper documents saved with the GUI (twin-guisave)
+all saved with the GUI 
+   ok
+== twin-sync cad/motors (against kdb/)
+0 findings; documents 6
+   ok
+== motor documents saved with the GUI (twin-guisave)
+all saved with the GUI 
+   ok
+== motor documents against the kDB values build.py uses (scripts/motor_cad_check.py)
+0 findings
+   ok
+PRECHECK PASSED

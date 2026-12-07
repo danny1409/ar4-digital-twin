@@ -1,0 +1,5 @@
+The installed pick and place (skills/pick.pt, skills/place.pt: identical to main) chained with the executor and judge on this
+branch, 512 episodes each (.home/chain_pair.py seed=<seed> episodes=512):
+  validation seed 12345: chained 70.7% (pick hands over 72.5%, place lands 97.6% of handovers)
+  validation seed 54321: chained 67.2% (pick hands over 68.8%, place lands 97.7% of handovers)
+Mean 69.0%, against 69.6% on 2048 episodes of seed 54321 (README Results). 512 episodes are about +-2 points.

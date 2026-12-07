@@ -102,6 +102,36 @@ included, was not changed for the videos: the motor boxes were already drawn as 
   retraining on the heavier twin reached X%"). The practice-seed number is reported either way and does not change the
   decision.
 
+### Motor CAD documents (branch `motor-cad`; evidence in `docs/motor-cad/`)
+
+- **What and why.** The professor's requirement is that the agent draws the physical arm in FreeCAD; the motors were only kDB-bound
+  boxes in `build.py`. `twin cad-motor jN` (the CAD agent over MCP, its own validator) draws each motor into `cad/motors/jN.FCStd`
+  with its STL; `assemble_motors.py` places them on `cad/ar4.FCStd`'s arm in `cad/with-motors/ar4-with-motors.FCStd`. CAD only:
+  `twin/build.py`, `skills/` and every mass are unchanged (`git diff main -- twin/ skills/` empty; 75 existing quantities identical).
+- **Shafts.** The product pages state them (J1/J3 Φ8 × 21.5 mm, J2 Φ14 × 35, J4 Φ7 × 20, J6 Φ8 × 20; J5: lead screw Φ8 × 200 and rear
+  shaft Φ5 × 13), so they were ingested by the project's ingest agent with citations (`shaft_diameter`, `shaft_length`,
+  `rear_shaft_*`) and drawn as cylinders. **J5's 200 mm rod is the lead screw** (the linear actuator that drives J5), so it is named
+  as such in the document (`Pad_lead_screw`, required by the check), the README and `cad/motors/README.md`. The labelled output-end
+  block (a frame x frame block for the length by which the envelope exceeds motor + gearbox) is kept only as the fallback for a page
+  with no shaft; none of the six pages lacks one.
+- **Layout is an assumption** (the pages give lengths and diameters, not positions; the manual does not say which end of a motor
+  its output is on): the drawing's origin is the driven joint's axis frame, the twin's box is centred on it, the body is flush
+  against its +z face and the shaft leaves it, the gearbox's cross-section is the motor's frame. Where the page's body length is more
+  than motor + gearbox (J1 4.5 mm, J4 6.5 mm) that stays undrawn at the rear. Not in the simulation either way.
+- **Why not `cad/ar4-with-motors.FCStd`.** With any extra document in `cad/`, the grader's `twin-sync` reports 3 findings (no kDB
+  sheet, no STL, not in the assembly; tried with a throwaway copy, removed at once). Subfolders are not read (`cad/gripper/`), so the
+  assembly is `cad/with-motors/ar4-with-motors.FCStd`. With both folders present, `twin-sync` on `cad/` is 0 findings, 8 documents.
+- **Drift check.** `scripts/motor_cad_check.py` (container, stdlib plus `twin_tools`): rows equal the kDB values `build.py` reads
+  (`frame_size`, `envelope_length`) and every quantity a part needs, no typed number in a sketch or pad, the STL's bounding box, the
+  lead-screw name, a document missing for a motor with a mount, a motor misplaced in the assembly. Used by the agent's validator,
+  `precheck.sh`, the tests and `twin improve` (findings of source `motor-cad` unlock the FreeCAD tools only; `rebuild_motor_cad`
+  keeps the old files if the redraw still fails; `assemble_motors_and_guisave`).
+- **What the assembly shows** (`docs/motor-cad/assembly.txt`): shafts and J5's lead screw pass through no other part (the links are
+  thin placeholder tubes) except J6's shaft, 892 mm3 into the gripper's base block: only what the drawing shows.
+- **A bug it found.** An ingest rebuilds a page body from its quantities and sources, which dropped the "mounted on" sentence from
+  the motor pages (it only survived through `motors._with_mount_line`). `ingest._body` now renders it from `mount` and
+  `mount_source`; regression test in `test_motors.py`.
+
 ### Retraining results (twin with motor bodies)
 
 All screens are 512 episodes of validation seed 12345; the deciding scores are 2048 episodes of seed 54321 with the

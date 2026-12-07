@@ -48,5 +48,21 @@ else
     echo "== cad/gripper: no documents (optional: the gripper is the kDB's boxes in twin/build.py and cad/ar4.FCStd); nothing to check"
 fi
 
+# the motor documents (cad/motors/) and the arm with them (cad/with-motors/) are not in the grader's cad/ either: they are checked
+# against the kDB the way the gripper's are, saved with the GUI, and kept from drifting from the values twin/build.py uses
+if ls cad/motors/*.FCStd >/dev/null 2>&1; then
+    step "twin-sync cad/motors (against kdb/)" $RUN twin-sync cad/motors
+    step "motor documents saved with the GUI (twin-guisave)" $RUN python -c "
+import sys, zipfile
+from pathlib import Path
+files = sorted(Path('cad/motors').glob('*.FCStd')) + sorted(Path('cad/with-motors').glob('*.FCStd'))
+bad = [p.as_posix() for p in files if 'GuiDocument.xml' not in zipfile.ZipFile(p).namelist()]
+print('saved without the GUI:' if bad else 'all saved with the GUI', bad or '')
+sys.exit(1 if bad else 0)"
+    step "motor documents against the kDB values build.py uses (scripts/motor_cad_check.py)" $RUN python scripts/motor_cad_check.py
+else
+    echo "== cad/motors: no documents (optional: the motors are the kDB's boxes in twin/build.py); nothing to check"
+fi
+
 if [ "$failed" -eq 0 ]; then echo "PRECHECK PASSED"; else echo "PRECHECK FAILED: $failed check(s)"; fi
 exit $((failed > 0))

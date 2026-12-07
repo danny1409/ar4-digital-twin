@@ -1,0 +1,211 @@
+OK     0.00s  get_usage_guidance
+OK     0.00s  get_usage_guidance
+OK     0.00s  get_usage_guidance
+OK     0.00s  get_usage_guidance
+OK     1.04s  spawn_freecad_instance
+OK     0.09s  view_control
+OK     0.31s  execute_python
+OK     0.06s  execute_python
+OK     0.06s  view_control
+OK     0.36s  mesh_operations
+OK     0.37s  measurement_operations
+OK     0.06s  measurement_operations
+OK     0.06s  measurement_operations
+OK     0.07s  execute_python
+OK     0.00s  get_usage_guidance
+OK     0.00s  get_usage_guidance
+OK     0.00s  get_usage_guidance
+OK     0.22s  check_freecad_connection
+OK     0.52s  spawn_freecad_instance
+OK     0.01s  view_control
+ERR    0.16s  execute_python  :: Python execution error: 'Spreadsheet.Sheet' object has no attribute 'Shape'
+OK     0.06s  execute_python
+ERR    0.06s  execute_python  :: Python execution error: 'Sketcher.SketchObject' object has no attribute 'getExpression'
+ERR    0.06s  execute_python  :: Python execution error: getContents() takes exactly 1 argument (0 given)
+OK     0.06s  execute_python
+OK     0.07s  view_control
+OK     0.10s  mesh_operations
+OK     0.06s  measurement_operations
+OK     0.06s  measurement_operations
+OK     0.06s  measurement_operations
+ERR    0.08s  mesh_operations  :: Error in get_mesh_info: Object 'Body' is not a mesh object
+OK     0.07s  execute_python
+OK     0.00s  get_usage_guidance
+OK     0.00s  get_usage_guidance
+OK     0.00s  get_usage_guidance
+OK     0.00s  check_freecad_connection
+OK     0.52s  spawn_freecad_instance
+OK     0.02s  view_control
+OK     0.21s  execute_python
+OK     0.06s  execute_python
+OK     0.07s  view_control
+OK     0.10s  mesh_operations
+OK     0.06s  measurement_operations
+OK     0.06s  measurement_operations
+OK     0.00s  get_usage_guidance
+OK     0.00s  get_usage_guidance
+OK     0.00s  get_usage_guidance
+OK     0.00s  get_usage_guidance
+OK     0.50s  spawn_freecad_instance
+OK     0.02s  view_control
+OK     0.17s  execute_python
+ERR    0.06s  execute_python  :: Python execution error: 'Sketcher.SketchObject' object has no attribute 'getExpression'
+OK     0.07s  execute_python
+OK     0.06s  execute_python
+OK     0.06s  view_control
+OK     0.09s  mesh_operations
+OK     0.06s  measurement_operations
+OK     0.06s  measurement_operations
+OK     0.07s  execute_python
+OK     0.00s  get_usage_guidance
+OK     0.00s  get_usage_guidance
+OK     0.00s  get_usage_guidance
+OK     0.00s  get_usage_guidance
+OK     0.51s  spawn_freecad_instance
+OK     0.01s  view_control
+ERR    0.07s  execute_python  :: Python execution error: set() argument 2 must be str, not int
+ERR    0.21s  execute_python  :: Python execution error: 'Spreadsheet.Sheet' object has no attribute 'getAliases'
+OK     0.06s  execute_python
+ERR    0.06s  execute_python  :: Python execution error: Cannot access attribute 'Name' of deleted object
+OK     0.06s  execute_python
+OK     0.06s  execute_python
+OK     0.06s  execute_python
+ERR    0.13s  execute_python  :: Python execution error: 'Sketcher.SketchObject' object has no attribute 'getExpression'
+OK     0.07s  execute_python
+OK     0.06s  measurement_operations
+OK     0.06s  measurement_operations
+OK     0.07s  view_control
+OK     0.24s  mesh_operations
+OK     0.08s  execute_python
+OK     0.00s  get_usage_guidance
+OK     0.00s  get_usage_guidance
+OK     0.00s  get_usage_guidance
+OK     0.00s  get_usage_guidance
+OK     0.50s  spawn_freecad_instance
+OK     0.06s  view_control
+OK     0.35s  execute_python
+OK     0.06s  measurement_operations
+OK     0.06s  measurement_operations
+OK     0.06s  view_control
+OK     0.14s  mesh_operations
+ERR    0.07s  mesh_operations  :: Error in get_mesh_info: Object 'Body' is not a mesh object
+ERR    0.07s  execute_python  :: Python execution error: 'Sketcher.SketchObject' object has no attribute 'Expressions'
+ERR    0.07s  execute_python  :: Python execution error: 'Sketcher.SketchObject' object has no attribute 'getExpression'
+OK     0.07s  execute_python
+OK     0.00s  get_usage_guidance
+OK     0.00s  get_usage_guidance
+OK     0.00s  get_usage_guidance
+OK     0.52s  spawn_freecad_instance
+OK     0.09s  view_control
+OK     0.23s  execute_python
+OK     0.07s  view_control
+OK     0.40s  mesh_operations
+OK     0.06s  measurement_operations
+OK     0.06s  measurement_operations
+OK     0.07s  execute_python
+OK     0.00s  get_usage_guidance
+OK     0.00s  get_usage_guidance
+OK     0.00s  get_usage_guidance
+OK     0.01s  check_freecad_connection
+OK     0.52s  spawn_freecad_instance
+OK     0.02s  view_control
+OK     0.23s  execute_python
+OK     0.06s  view_control
+OK     0.13s  mesh_operations
+OK     0.06s  measurement_operations
+OK     0.06s  measurement_operations
+ERR    0.07s  execute_python  :: Python execution error: 'Sketcher.SketchObject' object has no attribute 'getExpression'
+ERR    0.07s  execute_python  :: Python execution error: 'Sketcher.SketchObject' object has no attribute 'getExpression'
+OK     0.07s  execute_python
+OK     0.07s  execute_python
+OK     0.08s  mesh_operations
+OK     0.08s  execute_python
+OK     0.00s  get_usage_guidance
+OK     0.00s  get_usage_guidance
+OK     0.00s  get_usage_guidance
+OK     0.00s  get_usage_guidance
+OK     0.53s  spawn_freecad_instance
+OK     0.02s  view_control
+OK     0.17s  execute_python
+ERR    0.06s  execute_python  :: Python execution error: 'tuple' object has no attribute 'ExpressionEngine'
+ERR    0.06s  execute_python  :: Python execution error: 'Sketcher.SketchObject' object has no attribute 'getExpression'
+OK     0.06s  execute_python
+OK     0.07s  view_control
+OK     0.10s  mesh_operations
+OK     0.06s  measurement_operations
+OK     0.06s  measurement_operations
+ERR    0.07s  mesh_operations  :: Error in get_mesh_info: Object 'Body' is not a mesh object
+OK     0.00s  get_usage_guidance
+OK     0.00s  get_usage_guidance
+OK     0.00s  get_usage_guidance
+OK     0.00s  check_freecad_connection
+OK     0.54s  spawn_freecad_instance
+OK     0.01s  view_control
+OK     0.27s  execute_python
+OK     0.06s  execute_python
+OK     0.06s  view_control
+OK     0.10s  mesh_operations
+OK    -1.63s  measurement_operations
+OK    -1.63s  measurement_operations
+ERR   -1.61s  mesh_operations  :: Error in get_mesh_info: Object 'Body' is not a mesh object
+ERR    0.07s  execute_python  :: Python execution error: 'Spreadsheet.Sheet' object has no attribute 'getExpression'
+OK     0.06s  execute_python
+ERR    0.07s  execute_python  :: Python execution error: 'PartDesign.Feature' object has no attribute 'getExpression'
+OK     0.06s  execute_python
+OK     0.06s  view_control
+OK     0.07s  execute_python
+OK     0.00s  get_usage_guidance
+OK     0.00s  get_usage_guidance
+OK     0.00s  get_usage_guidance
+OK     0.00s  check_freecad_connection
+OK     0.50s  spawn_freecad_instance
+OK     0.02s  view_control
+OK     0.25s  execute_python
+ERR    0.06s  execute_python  :: Python execution error: 'Sketcher.SketchObject' object has no attribute 'getExpression'
+ERR    0.06s  execute_python  :: Python execution error: 'PartDesign.Feature' object has no attribute 'getExpression'
+OK     0.06s  execute_python
+ERR    0.06s  execute_python  :: Python execution error: Invalid cell address or property: A8
+OK     0.06s  execute_python
+OK     0.07s  view_control
+OK     0.10s  mesh_operations
+OK     0.10s  measurement_operations
+OK     0.06s  measurement_operations
+OK     0.06s  measurement_operations
+OK     0.08s  execute_python
+OK     0.00s  get_usage_guidance
+OK     0.00s  get_usage_guidance
+OK     0.00s  get_usage_guidance
+OK     0.00s  check_freecad_connection
+OK     0.53s  spawn_freecad_instance
+OK     0.01s  view_control
+OK     0.17s  execute_python
+OK     0.06s  measurement_operations
+ERR    0.06s  execute_python  :: Python execution error: 'Sketcher.SketchObject' object has no attribute 'getExpression'
+ERR    0.06s  execute_python  :: Python execution error: getContents() takes exactly 1 argument (0 given)
+ERR    0.06s  execute_python  :: Python execution error: Invalid cell address or property: A7
+OK     0.06s  execute_python
+OK     0.07s  view_control
+OK     0.14s  mesh_operations
+OK     0.07s  execute_python
+OK     0.00s  get_usage_guidance
+OK     0.00s  get_usage_guidance
+OK     0.00s  get_usage_guidance
+OK     0.00s  get_usage_guidance
+OK     0.50s  spawn_freecad_instance
+OK     0.08s  view_control
+OK     0.26s  execute_python
+ERR    0.06s  execute_python  :: Python execution error: 'Sketcher.Constraint' object has no attribute 'Expression'
+ERR    0.06s  execute_python  :: Python execution error: 'tuple' object has no attribute 'Name'
+ERR    0.06s  execute_python  :: Python execution error: 'tuple' object has no attribute 'Name'
+OK     0.06s  execute_python
+OK     0.06s  execute_python
+OK     0.06s  execute_python
+OK     0.08s  view_control
+OK     0.27s  mesh_operations
+OK     0.06s  measurement_operations
+OK     0.06s  measurement_operations
+OK     0.06s  measurement_operations
+ERR    0.07s  execute_python  :: Python execution error: Invalid cell address or property: A8
+ERR    0.06s  execute_python  :: Python execution error: 'Spreadsheet.Sheet' object has no attribute 'getAliases'
+OK     0.06s  execute_python
+210 calls, 31 failed

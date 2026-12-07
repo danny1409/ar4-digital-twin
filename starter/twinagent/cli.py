@@ -11,7 +11,7 @@ from pathlib import Path
 from kdb_tools import config, guard
 from pydantic_ai.exceptions import ModelHTTPError, UsageLimitExceeded
 
-from . import cad, dh, dims, effort, freecad, gripper, gripper_cad, ingest, limits, links, pages
+from . import cad, dh, dims, effort, freecad, gripper, gripper_cad, ingest, limits, links, motor_cad, pages
 from .settings import settings
 
 DEFAULT_FREECAD = ["docker/run.sh", "twin-blwfish"]
@@ -40,6 +40,8 @@ def main(argv: list[str] | None = None) -> int:
     im.add_argument("--findings-only", action="store_true", help="gather and print the findings; change nothing")
     cg = sub.add_parser("cad-gripper", help="model one gripper part in FreeCAD from the Gripper page, into cad/gripper/")
     cg.add_argument("part", choices=["base", "jaw1", "jaw2"])
+    cm = sub.add_parser("cad-motor", help="model one joint's motor in FreeCAD from its Motor page, into cad/motors/")
+    cm.add_argument("joint", choices=[f"j{n}" for n in range(1, 7)])
     lk = sub.add_parser("links", help="write the Link pages and connect each joint to its parent and child")
     lk.add_argument("--material", required=True, help="the Material page every link names, such as materials/aluminum.md")
     sub.add_parser("dh-offsets", help="derive dh_theta_offset = dh_theta - example_q on every joint page")
@@ -103,6 +105,11 @@ def main(argv: list[str] | None = None) -> int:
             cell_ranges = pages.parse_cells(args.cells) if args.cells else None
             found = ingest.ingest(args.kdb, args.document, cfg, pages=page_list, cells=cell_ranges)
             print(f"{len(found.from_text)} quantities from text, {len(found.from_cells)} from cells")
+        elif args.cmd == "cad-motor":
+            tools = freecad.toolset(freecad_command(args.config), cwd=str(args.repo))
+            agent = motor_cad.make_agent(config.model_from(cfg), tools, args.joint, settings(cfg))
+            part = motor_cad.build_part(agent, args.repo.resolve(), args.kdb.resolve(), args.joint)
+            print(part.model_dump_json(indent=1))
         elif args.cmd == "cad-gripper":
             tools = freecad.toolset(freecad_command(args.config), cwd=str(args.repo))
             agent = gripper_cad.make_agent(config.model_from(cfg), tools, args.part, settings(cfg))

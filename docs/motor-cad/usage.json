@@ -1,0 +1,44 @@
+{
+ "j1": {
+  "joint": "j1",
+  "requests": 8,
+  "input_tokens": 175186,
+  "output_tokens": 2463,
+  "seconds": 21
+ },
+ "j2": {
+  "joint": "j2",
+  "requests": 13,
+  "input_tokens": 295239,
+  "output_tokens": 3982,
+  "seconds": 35
+ },
+ "j3": {
+  "joint": "j3",
+  "requests": 12,
+  "input_tokens": 273935,
+  "output_tokens": 3279,
+  "seconds": 28
+ },
+ "j4": {
+  "joint": "j4",
+  "requests": 15,
+  "input_tokens": 346509,
+  "output_tokens": 4185,
+  "seconds": 35
+ },
+ "j5": {
+  "joint": "j5",
+  "requests": 17,
+  "input_tokens": 415801,
+  "output_tokens": 5055,
+  "seconds": 45
+ },
+ "j6": {
+  "joint": "j6",
+  "requests": 12,
+  "input_tokens": 271323,
+  "output_tokens": 3131,
+  "seconds": 26
+ }
+}

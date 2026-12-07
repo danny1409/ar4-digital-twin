@@ -1,0 +1,12 @@
+{
+ "link": "motors/j2.md",
+ "fcstd": "/work/.home/out/j2_motor.FCStd",
+ "mesh": "/work/.home/out/j2_motor.stl",
+ "expected_volume_mm3": 421259.8,
+ "expected_size_mm": [
+  57.0,
+  57.0,
+  163.0
+ ],
+ "expected_through_holes": 0
+}
