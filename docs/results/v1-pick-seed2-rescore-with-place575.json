@@ -1,0 +1,71 @@
+{
+ "pick": "skills/pick.pt",
+ "seed": 54321,
+ "results": [
+  {
+   "chained": 0.55224609375,
+   "pick": 0.78564453125,
+   "place_given_handover": 0.7029210925102234,
+   "episodes": 2048,
+   "seed": 54321,
+   "seconds_pick": 2.3606960773468018,
+   "seconds_place": 1.8647569417953491,
+   "failures": {
+    "pick_timeout": 334,
+    "place_timeout": 422,
+    "out_of_range": 161,
+    "non_finite": 0
+   },
+   "skill": "pick_975.pt"
+  },
+  {
+   "chained": 0.5380859375,
+   "pick": 0.7958984375,
+   "place_given_handover": 0.6760736107826233,
+   "episodes": 2048,
+   "seed": 54321,
+   "seconds_pick": 2.340122699737549,
+   "seconds_place": 1.8650453090667725,
+   "failures": {
+    "pick_timeout": 301,
+    "place_timeout": 475,
+    "out_of_range": 170,
+    "non_finite": 0
+   },
+   "skill": "pick_1000.pt"
+  },
+  {
+   "chained": 0.5791015625,
+   "pick": 0.76904296875,
+   "place_given_handover": 0.7530158758163452,
+   "episodes": 2048,
+   "seed": 54321,
+   "seconds_pick": 2.5063235759735107,
+   "seconds_place": 1.8497638702392578,
+   "failures": {
+    "pick_timeout": 378,
+    "place_timeout": 358,
+    "out_of_range": 126,
+    "non_finite": 0
+   },
+   "skill": "pick_925.pt"
+  },
+  {
+   "chained": 0.71630859375,
+   "pick": 0.75537109375,
+   "place_given_handover": 0.9482870101928711,
+   "episodes": 2048,
+   "seed": 54321,
+   "seconds_pick": 2.768842935562134,
+   "seconds_place": 1.8849352598190308,
+   "failures": {
+    "pick_timeout": 415,
+    "place_timeout": 68,
+    "out_of_range": 98,
+    "non_finite": 0
+   },
+   "skill": "pick_750.pt"
+  }
+ ],
+ "best": "pick_750.pt"
+}

@@ -1,614 +1,307 @@
 # AR4 digital twin
 
-## Submission status
+A simulation twin of the Annin AR4 robot arm, built only from its documents, for the NJIT robotics course. The course's own README
+(the task, the grading and the tools) is in [docs/COURSE_README.md](docs/COURSE_README.md). This file describes this submission.
+Source decisions and history are in [NOTES.md](NOTES.md); every number below has its evidence in [docs/results/](docs/results/README.md)
+or the log named beside it.
 
-This section describes this submission. The course's own README follows it, unchanged, from
-[the course text](#course-readme). Details, numbers and every source decision are in [NOTES.md](NOTES.md).
+## Overview
 
-### What is implemented
+Agents written for this project read the manual, the motor and gearbox datasheets, the product pages and Annin's workbook into a
+**kDB** (`kdb/`: 28 pages and 203 quantities, each citing the sentence or cell that states it, or a formula over cited quantities),
+then drew the arm in **FreeCAD over MCP** (`cad/`: links, gripper, motors, one document each, parametric in a spreadsheet bound to the
+kDB). `twin/build.py` assembles the **Newton** model from the kDB and the meshes. A pick skill and a place skill were trained with PPO
+on it, and a **PDDL** plan run by an executor and a judge decides each episode. A **self-improvement loop** (`twin improve`) feeds the
+checks' findings back to an agent that fixes the kDB or the CAD. The twin weighs 4.344 kg against the manual's 12.25 kg
+([why](#twin)), and the installed skills pick and place the cube in about 69% of episodes.
 
-| Stage | Where | How to run |
-|---|---|---|
-| kDB, every value cited or a formula over cited values | `kdb/` | `cd starter && uv run twin --kdb ../kdb --repo .. ingest <document>`, then the derive commands (`links`, `dh-offsets`, `limits`, `effort-limits`, `link-dims`, `gripper-derive`); checked by `docker/run.sh okf-validate kdb` and `okf-ground kdb` |
-| The agent (Pydantic AI) that writes the kDB and drives FreeCAD | `starter/twinagent/` | as above; `twin cad links/<link>.md`, `twin cad-gripper base\|jaw1\|jaw2` |
-| Parametric FreeCAD links and meshes, the assembly | `cad/*.FCStd`, `cad/*.stl`, `cad/ar4.FCStd` (`starter/twinagent/assemble.py`) | `docker/run.sh twin-guisave`, `docker/run.sh twin-sync` |
-| Gripper documents (checked by us; the grader does not) | `cad/gripper/` | `docker/run.sh twin-sync cad/gripper` |
-| Motor documents, one per joint, and the arm with the motors (checked by us; the grader does not) | `cad/motors/j1.FCStd` ... `j6.FCStd` with their STLs; `cad/with-motors/ar4-with-motors.FCStd` (`starter/twinagent/motor_cad.py`, `assemble_motors.py`); the drift check `scripts/motor_cad_check.py` | `twin cad-motor j3`; `docker/run.sh freecadcmd /work/starter/twinagent/assemble_motors.py`; `docker/run.sh twin-sync cad/motors` |
-| Newton twin | `twin/build.py` | `docker/run.sh twin-check twin/build.py` |
-| PDDL task, as in the pipeline guide, and the plan | `pddl/domain.pddl`, `pddl/problem.pddl`, `pickplace/plan.py` (parsed with `pddl` 0.5.1, planned by search) | `tests/test_plan_judge.py` |
-| Predicates on Newton state | `pickplace/predicates.py`, read through `pickplace/state.py` | used by the environments, the executor and the judge |
-| Vectorized environments | `pickplace/sim.py`, `env.py` (pick), `place_env.py` (place: IK grid `place_grid.py`, handover bank `handover_bank.py`) | used by training |
-| PPO training (rsl_rl 5.5.1), checkpoint selection | `pickplace/train.py`, `pickplace/rescore.py` | `TWIN_IMAGE=ar4-train scripts/run-gpu.sh python -m pickplace.train pick` (or `place`) |
-| Skills | `skills/pick.pt`, `skills/place.pt` | `check_skill` in `scripts/precheck.sh` |
-| Plan executor (refuses an action whose precondition is false, logs the state every step) | `pickplace/executor.py` | through `pickplace/chain.py` |
-| Judge (decides each episode from the log alone) | `pickplace/judge.py` | `python -m pickplace.judge <saved log>` |
-| Chained evaluation | `pickplace/chain.py` | `evaluate_chain(..., log_path=...)` |
-| Diagnostics and videos | `pickplace/pick_failures.py`, `pickplace/watch.py`, `media/` | `python -m pickplace.watch --video media/chain.mp4` |
-| All five grader pre-checks, plus the gripper documents | `scripts/precheck.sh` | `scripts/precheck.sh` (exits non-zero on any error) |
-| Self-improvement loop: check findings go back to the agent, which fixes the kDB or the CAD | `starter/twinagent/improve.py`, `scripts/twin_facts.py` | `cd starter && uv run twin --kdb ../kdb --repo .. improve --rounds 3 --min-credit 0.5` (see below) |
-
-The training image is `docker/Dockerfile.train` (the course image plus torch, rsl_rl, pddl and the viewer's packages);
-`scripts/run-gpu.sh` is `docker/run.sh` with `--gpus all`.
-
-### The self-improvement loop (`twin improve`)
-
-This is the README diagram's "findings to fix" arrow, run by the project's own agent:
-
-1. **Findings.** okf-validate, okf-ground, twin-sync and twin-check (`--json`, errors), plus our checks against cited
-   facts: every cited value must appear in its own quote or cell; the twin's total mass against the manual's robot weight
-   and its reach against the manual's reach (both p360, quotes confirmed on the page by `scripts/twin_facts.py`).
-2. **Fix.** The findings go to a Pydantic AI agent on the model in `starter/kdb.toml` (DeepSeek through OpenRouter). Its
-   tools are the ones that made the twin: re-ingesting a document into the kDB with citations, the derive commands
-   (formulas over cited values), citing a manual sentence for where a motor is bolted, rebuilding a link or gripper
-   document in FreeCAD over MCP, re-assembling and GUI-saving. It never types a number into the kDB. It applies one fix
-   per finding, or marks it not fixable and says what source would be needed. **The tools depend on the finding**, in
-   code, not only in the prompt: each round runs the agent once per group, and FreeCAD findings (twin-sync, motor-cad) get only the
-   FreeCAD tools while every other finding (kDB, twin-check, mass, motors) gets only the kDB tools, so a mass or motor
-   fix cannot write a CAD document. A rebuilt link document must also match its own page's tube volume, must be written
-   during that run, goes only to the link that was asked for, and is put back if twin-sync then finds it out of sync.
-   Tools that write the same files run one at a time.
-3. **Re-check and repeat** up to `--rounds` (default 3); it stops when no findings remain, when only findings it has
-   judged not fixable remain, or when the OpenRouter key has less than `--min-credit` USD left.
-4. **Log.** `logs/improve/round-N.json` and `logs/improve/log.md`: each finding, the agent's change and reason, and
-   whether the finding is gone afterwards. `--findings-only` runs the checks alone.
-
-**Demo** (branch `improve-demo`, log in [docs/improve-demo/](docs/improve-demo/log.md)): three faults were injected in one
-commit: the aluminum density changed to 27 g/cm³, J3's `upper_limit` deleted, and link-2's FreeCAD spreadsheet length
-changed to 300 mm. The checks reported five findings (the deleted limit also broke `twin-check` and the facts script).
-In round 1 the agent re-read the density from its cited page (back to 2.7, quote "2.7 g/cc"), re-parsed the joint limits
-from the workbook cell, and rebuilt link-2 in FreeCAD from the kDB, then re-assembled and GUI-saved: all five findings were
-gone. Round 2 judged the remaining mass gap not fixable; round 3 stopped. The repaired kDB is the original one, and
-`scripts/precheck.sh` passes on it. The rounds cost under one cent of credit.
-
-**On this twin, before motors** ([docs/improve-main/](docs/improve-main/log.md)) the one finding was the mass gap:
-0.269 kg against the manual's 12.25 kg, judged not fixable.
-
-**Motor bodies** ([docs/improve-motors/](docs/improve-motors/log.md), branch `motor-bodies`). With the six motors'
-StepperOnline product pages in `kdb/documents/`, the checks report each motor missing from the twin. In one round the
-agent re-read each product page (net `Weight`, frame size, body length or motor plus gearbox length; never a gross
-weight), found in the manual where each motor's housing is bolted and cited that sentence, then derived the bodies. The
-J1, J3, J4, J5 and J6 masses are the stated net weights (602, 694, 338, 450 and 380 g). J2's page states no weight, so its
-mass is a kDB formula: the mean bulk density of the geared units with weights (J1, J3, J4, J6: weight / (frame² ×
-length), 3875 kg/m³) times J2's 57 × 57 × 128 mm envelope, **1.611 kg**. As an external cross-check only, J2's derived
-mass (1.611 kg) agrees within 2.4% with StepperOnline support's statement of approximately 1.65 kg (email, 2026-12-02);
-the kDB keeps the formula, which is reproducible from published pages. Each motor sits on the link its housing is
-bolted to (manual p73 base, p117 link-1, p130 link-2, p162 link-3, p161 link-4, p192 link-5). The twin went from
-0.269 kg to **4.344 kg against 12.25 kg**; the agent judged the rest not fixable (see Shortcuts). No CAD document
-changed (`git diff --stat cad` is empty, twin-sync has no findings) and `scripts/precheck.sh` passes. The round cost
-about 0.46 M input tokens. The heavier arm sags the shoulder about 1° under the position gains, so the skills were
-retrained on this twin rather than the gains changed (see [Results](#results)).
-
-**Motor CAD** ([docs/motor-cad/](docs/motor-cad/log.md), branch `motor-cad`). The same project agent that drew the links and the
-gripper (Pydantic AI, FreeCAD over MCP, an output validator; no FreeCAD written by hand) drew each motor as its own document in
-`cad/motors/` (`j1.FCStd` ... `j6.FCStd`, with STLs): the motor body (frame × frame × motor length), the gearbox section where
-the page gives a gearbox length, and the output **shaft** as a cylinder (J1 Φ8 × 21.5 mm, J2 Φ14 × 35, J3 Φ8 × 21.5, J4 Φ7 × 20,
-J6 Φ8 × 20). The shaft diameters and lengths are in the kDB, ingested by the project's ingest agent from the product pages, each
-cited to its own line. **J5's long rod is its lead screw, not an output shaft**: J5 is the linear actuator that drives the joint,
-and its page states `Lead Screw Diameter: Φ8mm` and `Lead Screw Length: 200mm`, so the document's pad is named `Pad_lead_screw`
-(the check requires it); the same page's rear shaft (Φ5 × 13 mm) is drawn too. Every dimension is in the document's `kDB`
-spreadsheet, bound to the motor page's cited quantities (`/motors/jN.md#frame_size`, ...), and every sketch dimension, pad length
-and offset is an expression over those rows: no typed numbers. `cad/with-motors/ar4-with-motors.FCStd` is `cad/ar4.FCStd`'s arm
-with each motor document placed at the DH frame of the joint it drives, which is where `twin/build.py` puts the motor's box. Its
-document is not in `cad/` because the grader's `twin-sync` reads every document in `cad/`: with a document there that is neither a
-link nor the assembly it reports three findings, so `cad/motors/` and `cad/with-motors/` are subfolders (as `cad/gripper/` is) and
-`twin-sync` on `cad/` still reports 0 findings and 8 documents. **None of this is in the simulation**: `twin/build.py`, the skills
-and every mass the twin uses are unchanged (the twin still weighs 4.344 kg; the drawn shafts are not in it, and the box is still
-the cited net weight over frame × frame × envelope length). Layout is an assumption, since the pages give lengths and diameters
-but not positions: the drawing's origin is the driven joint's axis frame, the twin's box is centred on it, the drawn body sits flush
-against the box's output (+z) face and the shaft leaves that face, so the 4.5 mm (J1) and 6.5 mm (J4) by which the product page's
-body length exceeds motor + gearbox stay undrawn at the rear; the gearbox's cross-section is the motor's frame. In the assembly the
-shafts pass through no other part except J6's, which goes 892 mm³ into the gripper's base block (the links are thin placeholder
-tubes); that is only what the drawing shows. `scripts/motor_cad_check.py` keeps the documents from drifting from the twin: it reads
-each saved document and reports a finding if a spreadsheet row differs from the kDB value `build.py` uses (`frame_size`,
-`envelope_length`) or any quantity a part needs, a number is typed into a sketch or pad, the STL's bounding box is wrong, a motor
-is missing, or a motor in the assembly is misplaced. `twin improve` gathers those findings (source `motor-cad`, which unlocks only
-the FreeCAD tools, not the kDB's) and its `rebuild_motor_cad` tool redraws the motor and keeps the old files if the new one still
-fails; `scripts/precheck.sh` runs the same check, `twin-sync cad/motors` and the GUI-save check.
-
-**What it can fix:** a cited value that differs from its quote or cell, a missing or wrong quantity its document states, a
-derived quantity (limits, DH offsets, link dimensions, gripper values, effort limits, motor bodies), a motor without a
-body when its product page is present, a CAD document out of sync with the kDB or saved without the GUI, a motor document that
-drifted from the kDB values the twin uses. **What it cannot fix:** anything that needs a source the project does not have (the mass gap,
-real link shapes), errors in `twin/build.py` or in our own code, and a wrong value whose wrong quote was cited (the quote
-check only compares a value with its own source).
+![Four chained successes (selected, not a random sample); media/README.md says how it was recorded](media/chain-successes.gif)
 
 ### Results
 
-**Read these on the same twin.** Adding the motor bodies made the task harder: the arm went from 0.269 kg to 4.344 kg
-and the shoulder sags about 1° under the same position gains, so the v1 skills fall from 73.0% to 5.6% chained. v1's
-73.0% was measured on the lighter twin and is not comparable with the numbers below. On the twin that is submitted, each
-step of the loop is measured on the same 2048 episodes of the second validation seed (54321), with the executor and
-judge:
+Chained success is the judge's rate over episodes in which the executor ran pick then place. 2048 episodes unless stated.
+Evidence: [docs/results/](docs/results/README.md).
 
-| Pair, on the twin with motor bodies | Chained | Pick hands over | Place given handover |
+| | **Installed pair** (pick 1275, place 700; twin with motors) | v1 pair (tag `v1-submission`; twin without motors) | Course reference |
 |---|---|---|---|
-| v1 skills (pick 700, place 575), trained without motors | 5.6% | 6.3% | 88.4% |
-| Pick retrained (1275), place not yet (575) | 67.7% (67.9, 67.5) | 73.5% | 92.1% |
-| **Both retrained (pick 1275, place 700): installed** | **69.6%** (69.6, 69.5) | 71.7% | **97.1%** |
-| Pipeline guide's reference chain | 63% | | |
+| Chained, seed 54321 | **69.6%** (a second run: 69.5%) | 72.9% | 63% |
+| Chained, seed 77777 (fresh: nothing selected on it) | **68.9%** | 72.3% | |
+| Chained, practice seed 30000, 512 episodes, used once | **72.1%** | not kept | |
+| Pick hands over (seed 54321 / 77777 / practice) | 72.0% / 71.0% / 73.8% | 76.1% / 75.9% / not kept | |
+| Place lands its handover (same seeds) | 96.7% / 97.0% / 97.6% | 95.9% / 95.2% / not kept | |
 
-Two-run rows are averages; runs of the same skills on the same episodes differ by up to 2-3 points (GPU contacts are not
-deterministic). Retraining pick did most of the recovery. Retraining place on a handover bank re-recorded with the new
-pick raised place from 92% to 97% of handovers (place timeouts from about 107 to 37 per 2048 episodes); the chained gain
-is smaller (+1.9 points, both runs above both of the earlier pair's) because pick, at about 72%, now caps the chain.
+- The v1 skills on the twin with motors chain **5.6%** (`before-after-seed54321-2048.txt`), which is why the skills were retrained. The
+  installed pair scores 3 to 4 points below v1 on the lighter twin the v1 skills were trained for, on both seeds; the tasks differ, so read
+  them on the same twin: 5.6% before retraining, 69.6% after.
+- The course's reference chain is 63% ([docs/pipeline-guide.md](docs/pipeline-guide.md), "the 63% skill"). GPU contacts are not
+  deterministic: the same skills on the same episodes differ by 2 to 3 points between runs, so smaller differences are noise.
+- The merge rule was fixed before the retraining result: 65% or more on seed 54321 merges the motor version. It met it
+  ([NOTES.md, section 1](NOTES.md#1-the-installed-pair-and-how-it-was-chosen)). On the installed pair, 512 episodes of the two validation seeds
+  give 70.7% and 67.2% (`docs/motor-cad/chain-512.txt`).
 
-**Fresh seed, run after the decision.** Seed 54321 was also a selection seed, so after the merge both submissions were
-scored on seed 77777, which nothing was selected or trained on (2048 episodes, executor and judge, each pair on its own
-twin): the installed motor pair **68.9%** and the v1 pair (tag `v1-submission`, lighter twin) **72.3%**. The decision rule
-(65% or more merges) holds on both seeds.
+## Quick start
 
-- **72.1% chained on the practice seed** (512 episodes, used once for the installed pair). The merge into `main` was
-  decided by a rule written before any retraining result: 65% or more on seed 54321 (2048 episodes) merges the motor
-  version, otherwise the v1 version is submitted. For reference, the v1 pair on the lighter twin it was trained on
-  scored 73.0% on seed 54321 and 71.7% on the practice seed (tag `v1-submission`).
-- Installed: **pick** is iteration 1275 of `runs/pick-motors` (warm-started from v1's pick, iteration 700, seed 3),
-  **place** iteration 700 of `runs/place-motors` (warm-started from v1's place, iteration 575, on a handover bank
-  re-recorded with the new pick), both chosen by chained score. Pick hands over in about 71-74% of episodes; place lands
-  about 97% of handovers. A second pick seed (seed 4, trained on Colab) screened higher on its own (80% against 73%) but
-  chained at 53-57% with place 575, against 68% for seed 3, so seed 3 was used. Seed 4 with a place retrained on its
-  own handovers was not tried; it is listed as future work in [NOTES.md](NOTES.md).
-- Main failure causes, measured on the v1 pair (share of all episodes): `holding` lapsing while the cube is still lifted, about 10% (penetration
-  over the 2 mm bound 6.4%, cube off the jaw faces 3.3%; the lapses come with a tilted grasp); cube dropped 6%; cube
-  ejected beyond 1 m 6%; cube knocked away before the grasp 3%; place timing out on about 5% of handovers.
+Needs Docker, [uv](https://docs.astral.sh/uv/) and (for training) an NVIDIA GPU. Nothing below writes a key into a file.
 
-### Shortcuts
+```bash
+docker build -f docker/Dockerfile -t ar4-twin .                   # the course image: FreeCAD, the blwfish server, Newton, the checks
+docker build -f docker/Dockerfile.train -t ar4-train .            # plus torch, rsl_rl, pddl and the video writer
+cd starter && uv sync && export OPENROUTER_API_KEY=...            # kdb.toml names the variable; it never holds the key
+```
 
-- **Links are placeholder tubes**: every link is the one citable cross-section (the J4 shaft tube, 1 in OD, 0.035 in
-  wall), as long as its DH offset; links with no offset and the base are short stubs; link-1 is cut back 6 mm so it
-  clears the table. Real link shapes are not modeled.
-- **Motor bodies are kDB-bound primitives in `build.py`**: one box per motor, frame × frame × length, with a density from
-  the mount link's page (`jN_motor_density`) so density × volume is the motor's cited mass. The motors are also drawn as CAD
-  documents (Motor CAD above), but those are separate drawings (`cad/motors/`): the simulation uses the boxes, not the documents
-  or the shafts. twin-sync compares only the link documents, so the links' CAD is untouched. The manual says which part each
-  motor bolts to but not where on it (that is only in the photos), so each box is **centred on the axis of the joint it
-  drives**, its length along that axis, and it **carries mass and inertia only, with no collision shape**. J5's box is
-  its 48 mm motor; its 200 mm lead screw is in the stated weight but not in the box (it is drawn in J5's CAD document, not
-  simulated). The shafts are in no mass either: the stated net weights are used as they are. J2's mass is the bulk-density
-  formula above, not a stated weight.
-- **The twin weighs 4.344 kg against the manual's 12.25 kg** (arm and base 4.226 kg, gripper 0.118 kg). The 7.9 kg
-  left is what has no allowed source: the link structure is the placeholder 1 in aluminium tube (about 0.15 kg in all)
-  where the real arm has machined aluminium housings and arms; and bearings, fasteners, belts and pulleys, the J5
-  housing, wiring and the 3D-printed covers are not modeled. Bearings and hardware are a later step.
-- **Simplified gripper**: three boxes; each simulated jaw is half the measured part's thickness, both jaws use jaw 1's
-  size, and the closed jaws are **2 mm apart** (a placeholder typed in `twin/build.py`). The gripper's mounting at link
-  6's flange is an assumption. The gripper documents in `cad/gripper/` carry the measured sizes.
-- **Gripper stroke** is the driver's **14 mm** per-jaw travel, which the README allows only for force and speed; the
-  STEP parts carry no assembly pose to measure a stroke from.
-- **Jaw force is the servo's stall figure, 126.6 N**, with the pinion as the lever and a 1:1 servo-to-pinion drive
-  assumed. Under it the `holding` predicate's 2 mm penetration bound lapses in about 6% of episodes while the cube is
-  still held.
-- **Derived copies of sources**: straightened copies of the J1, J4, J5 and J6 motor datasheets (rotated pages) and
-  OCR'd copies of J2 and J3 (text drawn as outlines), cited in place of the originals, which sit beside them.
-- **Product and material pages as datasheets**: the aluminum 6061-T6 density is from a material-property page saved as
-  PDF; the PETG density from a filament seller's technical data sheet; the servo's torque and speed from the maker's
-  product specification. The aluminum alloy itself is a choice (the manual says only "aluminum"); PETG's 50% infill is
-  not modeled (solid parts, so its mass is an upper bound).
-- **J5's two sources are different parts**: its holding torque is from the datasheet Stepperonline's AR4 package lists
-  (`17E19S1684MB4-200RS-AR4`); its mass and size are from the product page of the manual's own part
-  (`17LS19-1684E-200G-AR4`, parts list p48), which Stepperonline marks discontinued.
-- **Product pages are web pages printed to PDF** (the motors' Description tabs), cited like datasheets.
-- **J5's effort limit has no efficiency factor** (a lead screw has no rated efficiency), so it is an upper bound; the
-  other motor-bound limits use holding torque, a standstill figure that overstates torque at speed.
-- **Chosen or derived values**: d6 = 41 mm from the DH workbook where the manual's image shows 36.25; the DH theta
-  offsets derived from the workbook's example pose; joint limits parsed from the workbook's range strings in code.
-- **The CAD assembly does not articulate** (rigid copies at q = 0, which is all `twin-sync` checks).
-- **J4's motor mount is the agent's reading.** The manual sentence it cites (p162, "Install J4 motor mount / limit switch
-  contact block") names the J4 motor mount block but not the housing it bolts to, so link-3 is the agent's reading of the
-  assembly order. The other five mounts are stated in the cited sentence.
-- **How the skills are trained is simplified** (the scoring is not: the executor and the judge run the full chain).
-  Every pick episode starts from one fixed home pose with the tool straight down ([0, 18.86, 33.09, 0, 38.05, 0] deg), not
-  from wherever the arm was. Place is not trained after pick, end to end: it resets from a **bank of recorded handover
-  states** (`pickplace/handover_bank.py`: the joint, cube and box state at each successful handover of a given pick skill,
-  recorded on a training seed), so a place skill is tied to the grasps of the pick skill that made its bank (a second pick
-  seed that picked better chained far worse with the old place for this reason). Both installed skills were warm-started
-  from the v1 skills' checkpoints rather than trained from scratch on the heavier twin, and were chosen by screening
-  checkpoints on validation seeds (12345, then 54321); the practice seed was used once, on the final pair.
-- **The installed pair is worse on its own twin than v1 was on the lighter one** (69.6% against 73.0% on seed 54321; see
-  Results): pick hands over in about 72% of episodes and no further training was done to close that.
-- **The videos show selected episodes** where stated (`chain-successes`, `pick-failures`), and their colours (the gripper's
-  PETG blue is assumed, since the kDB states PETG's density but no colour) are display-only; see `media/README.md`.
+**1. The kDB** (from `starter/`; each command is one agent run or a deterministic derivation):
 
-### Not implemented
+```bash
+T="uv run twin --kdb ../kdb --repo .."
+$T ingest ../kdb/documents/j3-17HS15-1684D-EG50-AR4-product-page.pdf --pages 4   # one document (or some pages) into the kDB, cited
+$T links --material materials/aluminum-6061-t6.md                                # the link pages and each joint's parent and child
+$T limits ../kdb/documents/ar4-dh.xlsm --sheet Sheet1 A4 A9                      # joint ranges parsed from their cells
+$T dh-offsets; $T link-dims; $T gripper-derive; $T effort-limits                 # derived quantities, as formulas over cited ones
+```
 
-- The live browser viewer (`watch.py --live` with ViewerViser); videos are recorded instead.
-- Real link shapes, bearings and hardware (masses not stated in the allowed documents); the motors in the simulation are
-  boxes (their CAD drawings, with shafts and the J5 lead screw, are in `cad/motors/` and are not simulated).
-- An articulated CAD assembly (`cad/ar4.FCStd` and `cad/with-motors/ar4-with-motors.FCStd` are rigid copies at q = 0).
-- Motor detail the pages do not give: where each motor sits on its link, which end of the body its output is on (assumed, see
-  Motor CAD), a gearbox cross-section other than the motor's frame, and the rear 4.5 mm (J1) and 6.5 mm (J4) of body length. A
-  closer fit of the heavier twin to the manual's 12.25 kg is a later step.
-- A second pick seed with its own retrained place. Seed 4 (trained on Colab) picked better than the installed seed 3 (80%
-  against 73% on validation) but chained worse with place 575; a place retrained on seed 4's handover bank was not tried
-  (NOTES.md, "Future work").
-- A better grasp than the installed one: about 30% of episodes still fail, almost all in pick (see the failure causes under
-  Results); the `holding` predicate's 2 mm penetration bound under the sourced 126.6 N jaw force is an open question for
-  course staff.
-- The scripted controller's numbers in NOTES.md predate an IK fix and have not been re-measured (marked there).
+The motor bodies (`motors.derive_motor_bodies`) have no command of their own: `twin improve` runs them when a motor page lacks its body.
 
-### How it was built
+**2. The CAD** (the agent starts the FreeCAD server itself through `docker/run.sh twin-blwfish`):
 
-The kDB and the CAD documents were made by this project's own Pydantic AI agent (`starter/twinagent/`), running on
-DeepSeek through OpenRouter (`starter/kdb.toml`); no kDB page or CAD document was edited by hand. Where a value could
-not be read reliably by a model, the agent's code derives it as a formula over cited values (see NOTES.md).
+```bash
+uv run twin --kdb ../kdb --repo .. cad links/link-2.md             # a link; cad-gripper base|jaw1|jaw2; cad-motor j1..j6
+cd .. && docker/run.sh freecadcmd /work/starter/twinagent/assemble.py && docker/run.sh twin-guisave
+docker/run.sh freecadcmd /work/starter/twinagent/assemble_motors.py   # then: twin-guisave cad/motors; twin-guisave cad/with-motors
+```
 
-<a id="course-readme"></a>
+**3. The checks**, and all of them together (`scripts/precheck.sh` exits non-zero on any error; it passes on this tree):
 
-You build a simulation twin of the Annin Robotics AR4 arm using only its documents. Your agent
-reads the manual, datasheets and Annin's spreadsheets into a kDB (Knowledge DB). Every number in
-the kDB cites the sentence or spreadsheet cell that states it. Your agent then uses those numbers
-to model each link in FreeCAD through MCP. You assemble the links into a Newton model. Your model
-must pass the checks in this repository.
+```bash
+docker/run.sh okf-validate kdb; docker/run.sh okf-ground kdb      # the kDB: structure, formulas, every quote on its page
+docker/run.sh twin-sync                                           # cad/ against the kDB (also: twin-sync cad/gripper, cad/motors)
+docker/run.sh twin-check twin/build.py                            # the twin builds, reads the kDB, grasps
+docker/run.sh python scripts/motor_cad_check.py                   # the motor documents against the values build.py uses
+scripts/precheck.sh                                               # the course's five checks, check_skill on both skills, ours
+```
 
-The [project page](https://aegean.ai/aiml-common/projects/robotics/ar4-digital-twin) describes
-the task and its grading. This repository contains the environment, an agent starter and the
-tools that check your work. At grading time, the course runs the checks listed in
-[How the course grades](#how-the-course-grades).
+**4. The self-improvement loop** (`--findings-only` runs the checks and changes nothing):
 
-## Where the tools fit
+```bash
+cd starter && uv run twin --kdb ../kdb --repo .. improve --rounds 3 --min-credit 0.5
+```
 
-You build the orange boxes. The course provides the blue boxes. You submit the green boxes with
-your code.
+**5. Skills** (from the repository root; checkpoints go to `runs/`, which git ignores):
+
+`--resume` continues a checkpoint inside its own run folder, which needs an `eval.json` (`[]` for a fresh history): copy the start checkpoint into a new
+`runs/<name>/` first. `--iterations` counts cumulatively, so 1300 from a checkpoint at 700 is 600 more iterations.
+
+```bash
+export TWIN_IMAGE=ar4-train
+scripts/run-gpu.sh python -m pickplace.train pick --seed 3 --iterations 1300 --no-estimate --resume runs/pick-motors/model_700.pt
+scripts/run-gpu.sh python -m pickplace.rescore runs/pick-motors --vary pick --place skills/place.pt --top 3      # choose by chained score
+scripts/run-gpu.sh python -m pickplace.handover_bank --skill skills/pick.pt --seed 777                           # place's resets
+scripts/run-gpu.sh python -m pickplace.train place --seed 2 --iterations 1000 --no-estimate --pick-skill skills/pick.pt --resume runs/place-motors/model_575.pt
+scripts/run-gpu.sh python scripts/chain_pair.py seed=54321 episodes=2048 skills/pick.pt+skills/place.pt          # score a pair
+scripts/run-gpu.sh python -m pickplace.watch --seed 77777 --successes --video media/chain-successes.mp4 --gif media/chain-successes.gif
+```
+
+**Tests:** `cd starter && uv run pytest` (agent code, 75 tests) and `docker/run.sh python -m pytest -q tests` (the course's checks and
+`pickplace/`, 119 passed, 2 skipped).
+
+## Pipeline
 
 ```mermaid
-graph TB
-    docs["AR4 manual, datasheets, spreadsheets<br/>and the few other sources listed below"]
-    kdb["kDB of AR4 specs<br/>every value with a cited source"]
-    agent["Your agent, on Pydantic AI<br/>reads the documents, drives FreeCAD"]
-    kcheck["okf-validate, okf-ground<br/>kdb-tools with the ar4 profile"]
-    mcp["twin-blwfish<br/>FreeCAD MCP server, every call logged"]
-    freecad["FreeCAD 1.1.3, headless<br/>parametric parts"]
-    cad["cad/<br/>one FreeCAD document and mesh per link"]
-    build["twin/build.py<br/>Newton ModelBuilder"]
-    calllog["logs/mcp-calls.jsonl<br/>the agent's tool calls"]
-    check["twin-check<br/>Newton harness checks"]
-
-    docs --> agent -->|"writes"| kdb
-    kdb --> agent
-    kdb --> kcheck
-    kcheck -->|"findings to fix"| agent
-    agent <-->|"MCP over stdio"| mcp
-    mcp <--> freecad
-    mcp -->|"records"| calllog
-    freecad -->|"exports"| cad
-    cad --> build
-    kdb -->|"masses, limits, gear ratios"| build
-    build --> check
-    check -->|"findings to fix"| agent
-
-    classDef yours fill:#e65100,stroke:#bf360c,color:#fff
-    classDef given fill:#0277bd,stroke:#01579b,color:#fff
-    classDef data fill:#2e7d32,stroke:#1b5e20,color:#fff
-    class agent,build yours
-    class docs,mcp,freecad,check,kcheck given
-    class kdb,cad,calllog data
+flowchart LR
+    D["documents<br/>manual, datasheets, product pages,<br/>workbook, STEP files"] --> K["kDB agent<br/>twin ingest + derive<br/>cited values, formulas"]
+    K --> V["okf-validate<br/>okf-ground"]
+    K --> C["CAD agent (MCP)<br/>twin cad, cad-gripper, cad-motor<br/>FreeCAD documents + STL"]
+    C --> S["twin-sync<br/>motor drift check"]
+    K --> B["twin/build.py<br/>Newton model"]
+    C -- meshes --> B
+    B --> T["twin-check"]
+    V --> L["twin improve<br/>findings to a fix agent"]
+    S --> L
+    T --> L
+    L -. fixes the kDB or the CAD .-> K
+    L -.-> C
+    B --> E["pickplace/ environment<br/>pick, place, handover bank"]
+    E --> P["PPO skills<br/>pick.pt, place.pt"]
+    P --> X["executor + judge<br/>PDDL plan, predicates"]
+    X --> R["chained success"]
 ```
 
-You cannot use the public AR4 URDF or Annin's CAD files as sources. You must get geometry from the
-dimensions in the documents. You must get masses from material densities and datasheets.
+## Knowledge base
 
-You may also use two kinds of software as sources, only for the values named here:
+`kdb/` is an OKF bundle: pages for 6 joints, 8 links (the base, 6 links and the shared tube profile), 6 motors, 5 gearboxes, the gripper
+and 2 materials, with `documents/` (sources), `annotated/` (highlighted copies) and `log.md` (every ingest). Quantities cite a quote with
+its page and bounding box, or a spreadsheet cell, or are formulas over cited quantities that `okf-validate` recomputes. Every source decision:
 
-| Source | You may cite it for |
-|---|---|
-| The lab's AR4 firmware, `annin_ar4_firmware/AR4_teensy/AR4_teensy.ino` in [aegean-ai/ar4_ros_driver](https://github.com/aegean-ai/ar4_ros_driver) | each joint's velocity limit (`JOINT_MAX_SPEED`) |
-| The gripper driver: [ar4_ros_driver](https://github.com/ycheng517/ar4_ros_driver) (its gripper driver configuration and code, the gripper firmware `AR4_nano.ino`, and the jaw travel the driver reads as its closed and open positions, which is 14 mm in the driver's `ar_gripper_macro.xacro`) and the [Arduino Servo library](https://github.com/arduino-libraries/Servo) the firmware uses | the gripper's `jaw_force` and `jaw_speed`, and the values you compute them from |
+- **Derived copies** of datasheets. J1, J4, J5 and J6's motor datasheets are rotated pages `okf-ground` cannot match, so `twin ingest` cites a
+  straightened copy (`*-upright.pdf`). J2's and J3's have their text drawn as outlines, so the kDB cites an OCR'd copy (`*.ocr.pdf`), checked
+  against the rendered drawing. The originals sit beside them.
+- **Product pages as datasheets.** The six StepperOnline product pages (web pages printed to PDF) give weight, frame size, lengths and shafts.
+  The aluminum density is from a material-property page, PETG's from a filament seller's data sheet, and the servo's torque and speed from the maker.
+- **J2's mass is a formula**: the mean bulk density of the geared units with stated weights (J1, J3, J4, J6) times J2's envelope, 1.611 kg,
+  because J2's page states no weight. StepperOnline support later wrote that it is "approximately 1.65 kg"; that agrees within 2.4% and is an
+  **external cross-check only**: the email is not a kDB document, so the formula stays.
+- **J5's part names differ.** The manual's parts list (p48) and the product page are `17LS19-1684E-200G-AR4`, a lead-screw motor Stepperonline
+  marks discontinued; Stepperonline's AR4 package lists `17E19S1684MB4-200RS-AR4`, whose datasheet gave the holding torque. J5's mass, size and shafts
+  come from the manual's own part. J5's effort limit has no efficiency factor (a lead screw has no rated value), so it is an upper bound.
+- **Chosen or derived values:** d6 = 41 mm from the workbook where the manual's image shows 36.25; DH theta offsets derived from the workbook's
+  example pose; joint limits parsed from the workbook's range strings in code; link material aluminum 6061-T6 (the manual names no alloy);
+  J6's max torque from the "MAX PERMISSIBLE TORQUE" row.
+- **The gripper** is measured from Annin's STEP files (used for the gripper only, as the course allows); its stroke is the driver's 14 mm per jaw,
+  a stand-in the STEP parts cannot confirm, and its force is the servo's 126.6 N stall figure.
+- **Links are placeholder tubes** (next section's twin): the only citable cross-section is the J4 shaft tube, in inches, converted by a formula.
 
-Cite the file, commit and line or key, just as you cite a PDF page. You cannot use anything else
-in these repositories as a source. Do not use the URDF or the driver's description package for
-geometry, mass or inertia. You may use the jaw travel from that package only to compute
-`jaw_force` and `jaw_speed`. You cannot use it to size the gripper.
+Details and the reasons: [NOTES.md section 2](NOTES.md#2-source-decisions).
 
-The gripper is the one exception. You model Annin's servo gripper from Chapter 5 of the AR4 MK4 robot
-manual v1.1. The manual does not give the gripper's dimensions. You may use the gripper STEP files in
-`AR4-Servo-Gripper-CAD.zip` in the
-[Annin-Robotics/downloads](https://github.com/Annin-Robotics/downloads) repository as a source
-for the gripper only. Measure the dimensions you need, such as the jaw stroke. Cite each
-measurement in your kDB.
+## CAD
 
-## Models and agents you may use
+Every document was drawn by the project's CAD agent (Pydantic AI, FreeCAD over MCP, an output validator that measures the exported mesh against
+the kDB and refuses a mismatch); none was edited by hand. Each has a `kDB` spreadsheet with one row per quantity, and every sketch dimension,
+pad length and offset is an expression over those rows.
 
-You must build the agent yourself in Python with Pydantic AI. The course does not accept
-commercial agent products or hosted agent services. These include the ChatGPT, Claude or Gemini
-apps, Claude Code and hosted agent platforms. The course also does not accept a framework that
-runs its own agent to write the kDB or drive FreeCAD.
-
-You may get the model behind your agent from one of three places:
-
-1. A local OpenAI-compatible server with an open-weight model, such as Ollama, llama.cpp, vLLM,
-   SGLang or LM Studio.
-2. A free model on [OpenRouter](https://openrouter.ai/models), whose model ids end in `:free`.
-   Free models are rate limited, so your runs are slower.
-3. A paid model on OpenRouter, with a strict credit limit set on your API key before you start.
-
-You cannot use another hosted model API. Keep your OpenRouter key in an environment variable.
-Never put it in a file you commit. The starter reads it from the variable named in `kdb.toml`.
-
-## Set up
-
-You need Docker. Build the project image once from the repository root:
-
-```bash
-docker build -f docker/Dockerfile -t ar4-twin .
-```
-
-The image contains FreeCAD 1.1.3, the blwfish server, Newton 1.7.0 and the tools below. Their
-versions are pinned. `docker/run.sh` runs any command in the image with the repository mounted at
-`/work`. The container uses `.home/` as its home directory and writes logs to `logs/`. Both
-directories stay in your checkout. Git ignores them.
-
-## Run
-
-Start your agent from `starter/`. It runs on your machine with uv. It starts the FreeCAD server
-through `docker/run.sh twin-blwfish`. Its README explains what it already does and what you need
-to do.
-
-```bash
-cd starter && cp kdb.toml.example kdb.toml && uv sync
-uv run twin --kdb ../kdb --repo .. ingest ../kdb/documents/ar4-manual.pdf
-uv run twin --kdb ../kdb --repo .. cad links/link-2.md
-```
-
-Check the kDB, your agent's FreeCAD calls and the twin:
-
-```bash
-docker/run.sh okf-validate kdb
-docker/run.sh okf-ground kdb
-docker/run.sh twin-mcp-log summary logs/mcp-calls.jsonl
-docker/run.sh twin-guisave               # save every document in cad/ once with GUI FreeCAD
-docker/run.sh twin-sync                   # the FreeCAD documents in cad/ against the kDB
-docker/run.sh twin-check twin/build.py
-docker/run.sh twin-check twin/build.py --json   # a report your agent can read
-```
-
-Each check exits 0 when there are no errors. It exits 1 when there are errors. It exits 2 when it
-could not run.
-
-## The kDB
-
-The kDB is an OKF bundle in `kdb/`. Put the documents under `kdb/documents/`. Put highlighted
-copies of the PDFs under `kdb/annotated/`. Give each arm part one page. List its numbers under
-`quantities`:
-
-```yaml
-type: Joint
-title: J2
-parent: /links/link-1.md
-child: /links/link-2.md
-quantities:
-  upper_limit: {value: 90, unit: deg, source: manual-p37-2}
-  velocity_limit: {value: 180, unit: deg/s, formula: "6 * /motors/j2.md#max_speed / /gearboxes/j2.md#ratio"}
-```
-
-Each quantity cites a source on its page or gives a formula that uses other quantities. A source
-is a sentence in a PDF or a spreadsheet cell. Cite a spreadsheet cell by file, sheet and cell:
-
-```yaml
-sources:
-  - {id: dh-d1, resource: /documents/ar4-dh.xlsx, sheet: DH, cell: C2, value: "150"}
-```
-
-Put values from the firmware or driver in a CSV file under `kdb/documents/`. Use one row for each
-value. Include the file, commit and line or key for each value. Then cite the CSV cell in the
-source, as in
-`{id: j1-speed, resource: /documents/driver-values.csv, cell: B2, value: "60"}`.
-
-The `ar4` profile checks the pages. Every quantity needs a number and a unit from
-`twin_tools.units`. It also needs a source or a formula. The check recomputes each formula. The
-result must match the stated value. A Joint needs its two limits, a velocity limit, an effort
-limit and its four DH quantities. It must connect two Link pages. A Link names its Material page.
-A Material needs its density. A Gearbox needs its ratio. A Gripper needs its `jaw_stroke`,
-`jaw_force`, `jaw_speed` and `material`.
-
-`twin/build.py` reads every number with `twin_tools.kdb.si`. This function converts each value to
-SI units:
-
-```python
-from twin_tools.kdb import si
-upper = si("joints/j2.md", "upper_limit")   # 90 deg on the page, 1.5708 rad here
-```
-
-A Joint states its row of Annin's DH table as `dh_theta_offset` and `dh_alpha` for angles, and
-`dh_d` and `dh_a` for lengths. A zero still needs a unit and a source. Use standard DH, as in
-Annin's spreadsheet. Frame n is the frame of link n. Joint n turns about the z axis of frame n-1.
-The world frame is frame 0. Link n's transform is
-`A_n = Rz(theta_offset_n + q_n) Tz(d_n) Tx(a_n) Rx(alpha_n)`.
-
-`twin_tools.dh` builds the frames from these rows. `dh.row("joints/j2.md")` reads a joint's row
-with `si`. `dh.frames(rows, q)` returns `[T_00, T_01, ..., T_0n]`. `dh.axes(frames)` returns the
-origin and unit z of frame n-1 for each joint n.
-
-`twin-check` finds the arm's joints by their labels `J1` to `J6`. It reads joint n's DH row from
-`joints/j<n>.md`. For each pair of labeled joints J(n-1) and J(n), it checks the angle and
-distance between their axes against alpha and a of row n-1. When all six labels are present, it
-also checks each axis against the frames from the six rows. It does not check a joint with any
-other label. If any label from `J1` to `J6` is missing, it skips the full-chain check without a
-finding. The summary then says `kinematics pairs only`.
-
-## Train the skills
-
-After your twin passes `twin-check`, build the pipeline that trains the `pick` and `place` skills
-on it with PPO from rsl_rl. Then chain the skills and judge the result. Train on your own GPU or
-on Colab. Your skills must use the interface in `src/twin_tools/skill.py`. The task constants are
-in `src/twin_tools/task.py`. The [pipeline guide](docs/pipeline-guide.md) covers each part. It
-includes the settings, rewards and rsl_rl configuration that trained working skills on the
-course's reference twin.
-
-## How the course grades
-
-The course grades your twin and your two skills together. It builds your twin from
-`twin/build.py`. It loads your `pick` and `place` skills. It runs them in 512 worlds through the
-course's pick-and-place environment. Your grade is the fraction of those episodes that succeed.
-An episode succeeds when the cube rests in the box and the gripper is empty. Both conditions must
-stay true for `HOLD_S` (0.5 s, 25 control steps in a row).
-
-The plan is fixed: `pick`, then `place`. The grader runs `pick` until the cube has been held for
-`HOLD_S`. It then hands the world to `place` at once. It restarts the arm targets and the last
-action as the skill's start requires. Each action gets 5 s. The episode fails if a skill does not
-reach its goal in that time. The episode also fails if the cube moves beyond 1 m of the base or
-the world becomes non-finite. The judge decides every episode from the logged state. It does not
-use claims from the executor.
-
-You can estimate your grade with the practice seed. The constants are in
-`src/twin_tools/task.py`: `EVAL_EPISODES` is 512, `ACTION_TIMEOUT_S` is 5.0, `HOLD_S` is 0.5 and
-`PRACTICE_SEED` is 30000. Chain your skills as the [pipeline guide](docs/pipeline-guide.md)
-describes. Use `PRACTICE_SEED` wherever the guide asks for a seed your training never used. Draw
-512 episodes from it. Your chain is not the course's grader, so your estimate will not
-match your grade exactly.
-
-The course trained its own skills on other seeds. Keep `PRACTICE_SEED` out of your training seeds
-too. Training a skill on the practice worlds makes your estimate too high.
-
-The practice seed does not decide your grade. The course uses a different, unpublished seed for
-evaluation. A skill that works only on the practice worlds loses points. The speed and
-self-collision flags in a round's report are informational. They do not change a verdict or the
-success rate.
-
-Before each round, the course checks your submission. It refuses to grade your submission if any
-of these checks reports an error, and it tells you why:
-
-1. `okf-validate` on `kdb/` with the `ar4` profile. The grader checks the pages only and does not
-   open a lake, so the `action.no-lake` warning does not matter.
-2. `okf-ground` on `kdb/`.
-3. `twin-sync` on `cad/` against `kdb/`.
-4. `twin-check` on `twin/build.py`.
-5. `check_skill` on your `pick` and `place` skill files.
-
-Warnings do not cause the course to refuse a submission. The grader takes `twin/build.py`, `kdb/`
-and `cad/ar4.FCStd` from your one repository. The round's record names that assembly. The grader
-refuses a submission if `cad/ar4.FCStd` is missing. It also refuses one if `kdb/` or
-`cad/ar4.FCStd` is a symlink to a place outside the repository. `twin-sync` compares only the
-documents at the top of `cad/` with the kDB. Grading does not check the gripper's documents in
-`cad/gripper/` against the kDB. Check them yourself. Run every check on your submission before
-you hand it in.
-
-## Tools
-
-| Tool | What it does |
-|---|---|
-| `twin-blwfish` | Starts the [blwfish FreeCAD MCP server](https://github.com/blwfish/freecad-mcp) (v8.4.0) on stdio behind the call logger. Point your agent's MCP configuration at it. |
-| `twin-mcp-log` | `run` logs every message between an agent and a stdio MCP server. `summary` lists the tool calls in a log and marks the failed ones, including failures the server reports as successes. |
-| `twin-check` | Loads `twin/build.py`, builds the Newton model and checks it: every link has mass, every joint has limits, an effort limit and a velocity limit, every one of those values and every shape density was read from the kDB, the gripper built alone matches the one on the arm, the axes of the joints labeled `J1` to `J6` follow the DH rows in the kDB, the arm released at rest under gravity stays finite and inside its limits, and the gripper holds the course cube. |
-| `twin-guisave` | Opens every `.FCStd` under `cad/`, `cad/gripper/` included, in GUI FreeCAD on a virtual display, shows the parts, gives each assembly joint its view provider, solves the assembly and saves. Run it in the container after every change to `cad/`. |
-| `twin-sync` | Opens the FreeCAD documents in `cad/` with `freecadcmd` and compares them with the kDB: every spreadsheet reference names a quantity, every spreadsheet value matches it (in the assembly's sheet too, if it has one), every sketch constraint and pad length is bound to the spreadsheet, every STL matches its recomputed part, and every link sits at its DH frame in `cad/ar4.FCStd`. Run it in the container. |
-| `okf-validate`, `okf-ground` | The [kdb-tools](https://github.com/aegean-ai/kdb-tools) checks, with the `ar4` profile's rules. `okf-ground` checks every source against its document. |
-
-Newton accepts a joint with no limits and a link with no mass without complaint. It uses limits of
-1e10 and effort and velocity limits of 1e6. It gives an empty link a mass of 0. It gives a shape
-with no density 1000 kg/m³. `twin-check` reports each of these. It also reports any limit, density
-or mass that `build.py` types in instead of reading from the kDB with `twin_tools.kdb.si`. The
-check follows the exact number object that `si` returned. Pass that number to the builder
-unchanged. It reports a typed number even if a read returned the same number. It also reports a
-number computed from reads, such as a sum or ratio. If the twin needs a computed value, put it on
-a kDB page as a formula quantity and read it. The read must come from the page and quantity that
-the value belongs to. Joint `J<n>` reads `lower_limit`, `upper_limit`, `effort_limit` and
-`velocity_limit` from `joints/j<n>.md`. A joint with another label reads them from a Joint page.
-`JAW1` and `JAW2` read `jaw_stroke` for the open limit, `jaw_force` and `jaw_speed` from your
-Gripper page. A shape on a body labeled like a link page, such as `link-2` for
-`links/link-2.md`, takes its density from that link's Material page. Any other density must be a
-quantity named `density` or ending in `_density`. Any other mass must be a quantity named `mass`
-or ending in `_mass`. `twin-check` also reads each of these pages again from disk. Each value
-must come from a read of the right kind. A revolute joint's limits, effort limit and velocity
-limit come from an angle, torque and angular speed. A prismatic joint's values come from a
-length, force and speed. A density comes from a density. A mass comes from a mass. A jaw's closed
-limit of 0 needs no page. Findings for the gripper built by `build_gripper()` end in
-`(build_gripper)`. Use `--no-trace` while you develop, before your kDB has the values.
-
-`build.py` also defines `build_gripper(builder)`. It builds the gripper alone with its base fixed
-to the world and returns the grasp frame. The frame sits midway between the jaws' inner faces. It
-also sits halfway along their contact length. Its z axis points out of the gripper. The `gripper`
-check builds it and compares its jaws, `JAW1` and `JAW2`, with the jaws on the arm. The `grasp`
-check runs last. It runs only when every other check has passed. It places a 25 mm, 50 g cube on
-the grasp frame with the jaws open. Gravity pulls along the frame's z axis and out of the
-gripper. The cube must fall while the jaws are held open. This confirms that nothing else holds
-it. The jaws then close at their effort limit. After they close, neither jaw may sink more than
-2 mm into the cube. The summary reports the deeper jaw as `grasp_penetration_m`. The cube may
-then slide at most 5 mm in 2 s. The check gives every gripper shape and the cube a friction
-coefficient of 0.8 and a stiff contact, regardless of your twin's settings. This includes a
-finger or pad on a body welded to a jaw. Such a shape counts toward that jaw's penetration. Use
-`--no-grasp` to skip this check.
-
-## Known issues with the FreeCAD server
-
-blwfish v8.4.0 on FreeCAD 1.1.3 has these defects. Your agent will encounter them. It must check
-what it built instead of trusting the tool results.
-
-- Many failures come back as a normal result whose text is `{"error": ...}`. `twin-mcp-log summary`
-  counts these as failures, and the starter sends them back to the model.
-- Some failures come back with no error at all, such as
-  `{"result": "No active document. Call view_control(operation='create_document') first."}`.
-- `execute_python` can return only a style tip while the code it ran had no effect. Assigning a
-  new shape to a parametric object such as a `Part::Box` and then calling `recompute()` rebuilds the
-  box from its own parameters, so a cut made that way disappears.
-- `add_constraint` with an expression FreeCAD cannot resolve adds the constraint with value 0 and
-  reports success.
-- `add_rectangle` and `add_circle` add their own fixed size and position constraints. Your own
-  constraints on top over-constrain the sketch. The features built on it then fail to compute,
-  while `pocket` and `recompute` still report success and the measurement tools report the last
-  valid shape.
-- `varset_operations` with `add_property` ignores its `value`, so the property stays at 0. Set the
-  value afterwards with `set_property` and read it back.
-- `execute_python` can save the open document by itself, and the result then carries an `autosave`
-  field. A value you changed only to test the part can end up in the saved file, so set it back
-  and save again before you export.
-- `get_mass_properties` fails because the Body's shape is a compound. Measure `Shape.Solids[0]`.
-- Exports and saves work only under the home directory (`/work/.home` in the container) or `/tmp`.
-- FreeCAD rejects spreadsheet aliases that are unit symbols, such as `W` or `T`.
-
-
-## Keeping FreeCAD in sync
-
-`twin-sync` finds where your FreeCAD documents have drifted from your kDB. Give each link one
-document named `cad/<page stem>.FCStd`. Put its mesh at `cad/<page stem>.stl`. These files
-correspond to the page `kdb/links/<page stem>.md`. The assembly is `cad/ar4.FCStd`. `twin-sync`
-compares only the `.FCStd` files at the top of `cad/` with the kDB. It does not check the
-gripper's documents against the kDB. Keep them in a subdirectory such as `cad/gripper/`. Check
-them against the kDB yourself.
-
-After each change, save every document in `cad/` once with GUI FreeCAD by running
-`docker/run.sh twin-guisave`. The FreeCAD MCP server saves without the GUI. GUI FreeCAD then
-opens the parts hidden and the joints without markers. `twin-sync` reports any document under
-`cad/` that was not saved this way as `sync.gui`. Grading refuses it.
-
-Each link document has a spreadsheet labeled `kDB`. Row r contains three cells:
-
-| Cell | Holds | Example |
+| Documents | Where | Made by |
 |---|---|---|
-| A | The quantity's reference | `/links/link-2.md#length` |
-| B | Its value, with an alias | `280`, alias `length` |
-| C | The value's unit, a key of `twin_tools.units` | `mm` |
+| base and links 1 to 6, with STLs | `cad/*.FCStd` (graded by `twin-sync`) | `twin cad links/<link>.md` |
+| the whole arm and gripper, rigid copies at q = 0 | `cad/ar4.FCStd` | `starter/twinagent/assemble.py` |
+| gripper base and two jaws | `cad/gripper/` | `twin cad-gripper` |
+| one motor per joint (body, gearbox, **shaft**) | `cad/motors/j1.FCStd` ... `j6.FCStd` | `twin cad-motor jN` |
+| the arm with each motor at its joint | `cad/with-motors/ar4-with-motors.FCStd` | `assemble_motors.py` |
 
-The assembly may also have a `kDB` spreadsheet for quantities it binds itself, such as the
-gripper's `jaw_stroke`. `twin-sync` checks its rows in the same way with `sync.ref` and
-`sync.value`. An assembly with no `kDB` sheet does not produce a finding.
+- **J5's long rod is its lead screw**, not an output shaft: J5 is the linear actuator that drives the joint, and its page states a lead screw
+  of Φ8 × 200 mm (and a rear shaft of Φ5 × 13 mm). The document's pad is named `Pad_lead_screw` (the check requires it). In the assembly it
+  sticks out a long way and passes through no other part; J6's 8 mm shaft goes 892 mm³ into the gripper's base block. None of this is in the
+  simulation ([docs/motor-cad/assembly.txt](docs/motor-cad/assembly.txt)).
+- **Why the motor documents are in subfolders.** The grader's `twin-sync` reads every document in `cad/`; with one that is neither a link nor
+  the assembly (such as `cad/ar4-with-motors.FCStd`) it reports three findings. Subfolders are not read, as `cad/gripper/` shows, so `twin-sync`
+  on `cad/` stays at 0 findings and 8 documents. `scripts/precheck.sh` checks the subfolders itself.
+- **Shafts** are in the kDB (`shaft_diameter`, `shaft_length`: J1 and J3 8 × 21.5 mm, J2 14 × 35, J4 7 × 20, J6 8 × 20; J5 8 × 200) from
+  the product pages, each cited to its line. The layout is an assumption: the pages give lengths and diameters, not positions
+  ([NOTES.md 2.6](NOTES.md#26-motor-cad-documents-branch-motor-cad-evidence-in-docsmotor-cad)).
+- **The drift check** (`scripts/motor_cad_check.py`, also in `twin improve` and `precheck.sh`) reports a motor document whose spreadsheet differs
+  from the kDB values `build.py` uses, with a typed number, a wrong mesh, or a misplaced motor in the assembly.
+- **MCP calls.** The container logs every FreeCAD message. 515 tool calls, 56 of them failed and retried by the agent: 135 on 1 Dec and 170 on
+  2 Dec (the links, the gripper and the improve runs' rebuilds), and 210 on 6 Dec (the motors: 8 to 17 requests and 21 to 45 s each, 31 failed)
+  ([docs/results/mcp-calls-by-date.txt](docs/results/mcp-calls-by-date.txt), [docs/motor-cad/](docs/motor-cad/log.md)).
 
-Column B contains a plain number in the unit from column C. The tool reads the sheet through row
-500. Bind every sketch dimension and feature size to an alias, as in the expression `kDB.length`.
-You may also use a chain of expressions that ends at an alias, such as a pad length bound to a
-VarSet entry that is bound to the sheet. You may give the sheet object any name. Give it the
-label `kDB`. A number typed into a sketch or pad is a second copy of the kDB value. That copy can
-drift.
+## Twin
 
-The origin of a link's document is its DH frame. The base is frame 0. The child link of
-`joints/j<n>.md` is frame n. A link document produces a finding if its stem is neither `base` nor
-the child of a joint page. In `cad/ar4.FCStd`, place each link as an object whose label is the
-link page's stem, such as `link-2`. It can be a top-level object or be nested in a Part or
-Assembly. The check uses its global placement. After `cad/ar4.FCStd` exists, every link document
-in `cad/` must appear in it.
+`twin/build.py` builds the arm from the kDB (`si(page, name)` for every density, limit and size; 105 reads) and the link meshes, each in its
+DH frame, with the gripper on link 6. `twin-check` passes: 10 bodies, 10 joints, a full DH chain, the grasp test.
 
-```bash
-docker/run.sh twin-sync                   # reads cad/ and kdb/
-docker/run.sh twin-sync cad --json        # a report your agent can read
+- **Mass: 4.344 kg against the manual's 12.25 kg** ([twin-facts.json](docs/results/twin-facts.json)): motor bodies 4.075 kg (J1 0.602, J2 1.611, J3 0.694,
+  J4 0.338, J5 0.450, J6 0.380), placeholder tubes about 0.150 kg, gripper 0.118 kg. The 7.9 kg gap is what no allowed document states: the real arm has
+  machined aluminum housings and arms where the twin has 1 in tubes with 0.889 mm walls, and bearings, fasteners, belts and pulleys, the J5 housing,
+  wiring and the 3D-printed covers are not modeled. Reach 0.6328 m against the manual's 0.629 m.
+- **Motor bodies** are kDB-bound boxes in `build.py` (`_add_motors`): frame × frame × envelope length, each on the link its housing is bolted to (cited
+  from the manual: base p73, link-1 p117, link-2 p130, link-3 p162, link-4 p161, link-5 p192), at a density from that link's page so density × volume is the
+  motor's cited net weight. They carry mass and inertia only, with **no collision shape**, and are **centred on the axis of the joint they drive**
+  (the manual says which part a motor bolts to, not where). The shafts and J5's lead screw are in the CAD only: the stated net weights are used as they are.
+- **Layout assumptions** (CAD): the twin's box is centred on the driven joint's axis frame, the drawn body is flush against its +z face and the shaft
+  leaves it; J1's extra 4.5 mm and J4's 6.5 mm of body length stay undrawn at the rear. J4's mount is the agent's reading (the sentence names the block, not
+  the housing).
+- The added load sags the shoulder about 1° under the position gains, which the grader's gains share, so the skills were retrained, not the gains changed.
+
+## Self-improvement loop
+
+`twin improve` (`starter/twinagent/improve.py`) closes the loop from the checks back to the agents:
+
+1. **Findings:** okf-validate, okf-ground, twin-sync and twin-check (`--json`, errors only), our own checks (every cited value is in its quote or cell; a
+   motor with a product page but no body; the motor documents' drift), and the twin's mass and reach against the manual's p360 figures.
+2. **Fix:** a Pydantic AI agent gets the findings and the tools that made the twin: re-ingest a document, the derive commands, cite a manual sentence for a
+   motor's mount, rebuild a link, gripper or motor document in FreeCAD, assemble and GUI-save. It never types a number into the kDB, and it applies one fix
+   per finding or says what source it would need. **The tools depend on the finding, in code:** FreeCAD findings (twin-sync, motor-cad) get only the FreeCAD
+   tools; every other finding gets only the kDB tools. A rebuilt link must match its own page's tube volume, goes only to the link asked for, and is put
+   back if twin-sync then fails.
+3. **Re-check and repeat** up to `--rounds`; it stops when no findings remain, when only findings judged not fixable remain, or when the key's credit is low.
+4. **Log:** `logs/improve/` (kept per run in `docs/`).
+
+- **Fault-injection demo** (branch `improve-demo`, [docs/improve-demo/](docs/improve-demo/log.md)): three faults in one commit (aluminum density 27 g/cm³,
+  J3's `upper_limit` deleted, link-2's spreadsheet length 300 mm) gave five findings; round 1 fixed all five (8 requests, 56 k input tokens): it re-read the
+  density from its page, re-parsed the limits from the workbook cell, and rebuilt link-2 in FreeCAD. Round 2 judged the mass gap not fixable; round 3 stopped.
+- **A real fix, the mass gap** ([docs/improve-main/](docs/improve-main/log.md), [docs/improve-motors/](docs/improve-motors/log.md)): with no motor pages the one
+  finding (0.269 kg against 12.25 kg) was judged not fixable. With the six product pages added, one round fixed six of seven findings (22 requests, 457 k input
+  tokens): it re-read each product page, found where each motor is bolted and cited that sentence, and derived the bodies, taking the twin to 4.344 kg; the
+  remaining 7.9 kg was judged not fixable, with the sources it would need.
+- **Two failed attempts** before that run changed the code ([NOTES.md section 7](NOTES.md#7-mistakes-found-and-fixed-and-what-was-dropped)): a mass fix that
+  rebuilt link CAD and returned link-5 with link-4's size, and parallel tool calls that corrupted the annotated manual.
+
+## Skills and evaluation
+
+- **Task:** `pddl/domain.pddl` has two actions, `pick` (precondition `on`, `gripper-empty`) and `place` (precondition `holding`), and the goal `(in cube box)`;
+  `pickplace/plan.py` plans it. The cube is a 25 mm cube of 0.05 kg and the box has an 80 mm opening (`src/twin_tools/task.py`).
+- **Predicates** (`pickplace/predicates.py`, the guide's tolerances): `on` (within 3 mm of the table, slow), `holding` (each jaw within 2 mm of the cube and at
+  most 2 mm into it, the cube 1 cm up), `inside`, `gripper_empty`. The same functions reset worlds, gate the executor and let the judge decide.
+- **Environment:** 4096 vectorized worlds on the GPU at 50 Hz (20 solver steps of 1 ms), SolverMuJoCo, the guide's contact settings
+  ([NOTES.md section 4](NOTES.md#4-environment-and-training-decisions)); 5 s per action; pick starts from one fixed pose with the tool straight down.
+- **Executor and judge** (`pickplace/executor.py`, `judge.py`): the executor runs the plan, refuses an action whose precondition is false and logs the state;
+  the judge decides each episode from that log alone: cube inside the box, gripper empty, held 0.5 s, no action over 5 s, cube within 1 m.
+- **Training protocol:** PPO (rsl_rl 5.5.1); a checkpoint every 25 iterations screened on 512 episodes of validation seed 12345; the top checkpoints re-scored on
+  2048 episodes of seed 54321, where the choice is made; the practice seed (30000) used once on the final pair; seed 77777 scored after the decision. Place resets
+  from a bank of recorded handovers (19022 handovers from 25785 pick episodes, 74%; `handover-bank.txt`).
+- **Warm starts:** both skills continue from the v1 checkpoints. Pick: iteration 700 to 1300 on the motor twin, seed 3: screens rose from 27.3% (iteration 725)
+  to 72.9% (1275). Place: iteration 575 to 1000, seed 2, scored on the chained rate with pick 1275 (best screens 72.5% at 850, 72.1% at 700); its top three
+  re-scored on seed 54321 gave 700 69.6%, 850 68.8%, 950 68.3%, and 700 was installed. Retraining place on the new bank raised place's rate on its handovers
+  from 92.7% to 97.4% (`before-after-seed54321-2048.txt`); pick, at about 72%, caps the chain.
+- **A second pick seed on Colab** (`colab/train_pick.ipynb`, seed 4, 700 to 1300): its screens reached 80.3% against seed 3's 72.9%, but chained with place 575 it
+  scored 57.3% against 67.9% (place 575 lands only 67 to 70% of its handovers: place learned the grasps pick 700 hands over), so seed 3 was chosen by the rule.
+- **Failure analysis:** of the installed pair's 2048 episodes (seed 54321), 416 are pick timeouts, 158 cubes out of range and 48 place timeouts: the failures are
+  almost all in pick. The detailed v1 breakdown (about a third of held-then-failed episodes are the `holding` predicate's 2 mm penetration bound being exceeded
+  under the 126.6 N jaw force while the cube is still held; the failures are more tilted grasps, not faster arms) is in [NOTES.md section 5](NOTES.md#5-failure-analysis);
+  it was measured on the v1 pair and not repeated.
+
+## Shortcuts and assumptions
+
+- **Links are placeholder tubes:** every link is the one citable cross-section (1 in OD, 0.035 in wall), as long as its DH offset; links with no offset and the base
+  are short stubs; link-1 is cut back 6 mm so it clears the table. Real link shapes are not modeled.
+- **Motor bodies** are boxes centred on the driven joint's axis with no collision (above); the motors' CAD and shafts are not simulated; J2's mass is a formula;
+  J4's mount is the agent's reading; J5's lead screw is in its stated weight but in no box.
+- **The twin weighs 4.344 kg against 12.25 kg** (above).
+- **Simplified gripper:** three boxes; each jaw is half the measured part's thickness, both jaws use jaw 1's size, the closed jaws are 2 mm apart (a placeholder typed
+  in `build.py`), and its mounting at link 6's flange is an assumption. Its stroke is the driver's 14 mm, which the course allows only for force and speed. Its force
+  is the servo's stall figure with a 1:1 pinion drive assumed; under it the `holding` predicate's 2 mm bound lapses in some episodes while the cube is held.
+- **Derived copies** of datasheets (straightened, OCR'd) and **product pages as datasheets**, cited in place of the originals beside them.
+- **Chosen or derived values:** d6 = 41 mm; theta offsets; joint limits parsed in code; aluminum 6061-T6; PETG solid (its 50% infill is not modeled, so its mass is an
+  upper bound); J5's effort limit without an efficiency factor; the other motor-bound limits use holding torque, which overstates torque at speed.
+- **Training is simplified, scoring is not:** every pick starts from one fixed pose; place resets from a bank of handovers made by one pick skill, so a place skill is tied
+  to that pick's grasps; both skills warm-start from v1; checkpoints are chosen on validation seeds.
+- **The CAD assemblies do not articulate** (rigid copies at q = 0, which is all `twin-sync` checks); the CAD layout of the motors is an assumption.
+- **The installed pair is below v1** on seed 54321 and 77777 (the twin is heavier); the table compares like with like.
+- **The videos show selected episodes** where stated, and their colours (the gripper's PETG blue is assumed: the kDB states PETG's density, not a colour) are display-only.
+
+## Not implemented, and open questions
+
+- The live browser viewer (`watch.py --live`); videos are recorded instead.
+- Real link shapes, bearings and hardware (masses not stated in the allowed documents); housings; the motors' true positions on their links; a gearbox cross-section
+  other than the motor's frame; the rear 4.5 mm (J1) and 6.5 mm (J4) of body length.
+- An articulated CAD assembly.
+- **A second pick seed with its own retrained place.** Seed 4 hands over more often (79 to 82% against 70 to 74%), so a place retrained on a seed-4 bank could chain higher;
+  it was not tried because the pick was chosen first by the rule fixed in advance.
+- **A better grasp:** about 30% of episodes still fail, almost all in pick.
+- **Questions for course staff:** may the kDB cite a straightened or an OCR'd copy of a datasheet? How are image-only dimensions (manual p359, chapters 1 and 2) to be
+  cited? How is a jaw stroke to be measured from STEP parts with no assembly pose? Is a stall-torque grip force expected, and what penetration does the course's `holding`
+  allow (the **2 mm bound** lapses in some episodes under 126.6 N)? How should the repository be shared for grading?
+
+## How it was built
+
+The kDB and every CAD document were made by this project's own **Pydantic AI agents** (`starter/twinagent/`) running **DeepSeek V4.1 Flash**
+(`deepseek/deepseek-v4.1-flash-1017`) through **OpenRouter** (`starter/kdb.toml`); no kDB page or CAD document was written by hand, and where a value could not be
+read reliably by a model the agent's code derives it as a formula over cited values. OpenRouter reports **$0.336 of credit used** on the key those agents ran on, of its
+$10 limit (`docs/results/openrouter-credit.json`, 6 Dec 2026: kDB ingest, CAD, the improve runs and the motor documents together).
+The non-agent code (the agent harness and validators, the derive commands, `twin/build.py`, `pickplace/`, the checks and scripts, the tests) was written with the help of
+Claude Code, Anthropic's coding assistant. Claude Code did not write the kDB or the CAD.
+
+## Repository layout
+
 ```
-
-| Rule | It reports |
-|---|---|
-| `sync.ref` | A cell in column A that names no kDB quantity, or a document with no `kDB` spreadsheet. |
-| `sync.value` | A value in column B that differs from the kDB value, after conversion to SI, by more than 1e-9 relative. |
-| `sync.free` | A sketch distance, radius, diameter or angle, or a Pad, Pocket, Revolution, Groove or primitive size, with no expression that reaches a `kDB` alias. |
-| `sync.export` | An STL whose volume differs from the recomputed part by more than 0.5%. Export again after the kDB changes. The STL must be in millimetres. |
-| `sync.frame` | A link whose placement in the assembly differs from its DH frame at q = 0 by more than 1e-6 m or 1e-6 rad, a link document missing from the assembly, or a link document with no DH frame. |
-| `sync.load` | A document FreeCAD cannot open or recompute, or `freecadcmd` missing. |
-| `sync.gui` | A document anywhere under `cad/`, `cad/gripper/` included, saved without the GUI (it has no `GuiDocument.xml`), or an assembly joint with no view provider or hidden. Run `twin-guisave`. |
-
-The exit status is 0 when there are no findings. It is 1 when there are findings. It is 2 when
-the tool could not run.
+README.md  NOTES.md        this file; source decisions, assumptions and history
+docs/                      COURSE_README.md (the course text), pipeline-guide.md, results/ (evidence), improve-*/ and motor-cad/ (agent run logs)
+kdb/                       the knowledge base: joints, links, motors, gearboxes, grippers, materials, documents/, annotated/, log.md
+cad/                       base and link documents + STLs, ar4.FCStd; gripper/, motors/, with-motors/ (not read by the grader's twin-sync)
+twin/build.py             the Newton model, from the kDB and the meshes
+pddl/                      the pick-place domain and problem
+pickplace/                 environments, predicates, executor, judge, training, rescoring, handover bank, video recorder
+skills/                    pick.pt, place.pt (the installed skills)
+starter/                   the agents: twinagent/ (ingest, cad, gripper_cad, motor_cad, improve, derive commands), tests/
+scripts/                   precheck.sh, motor_cad_check.py, twin_facts.py, chain_pair.py, run-gpu.sh
+src/ docker/ tests/        the course's tools (twin_tools, the checks), images and tests, with ours added (`tests/test_kin.py`, `test_plan_judge.py`)
+colab/                     train_pick.ipynb (the second pick seed)
+media/                     the GIF and the notes on how videos are recorded (videos stay local)
+```

@@ -1,0 +1,3 @@
+PAIR {"pick_skill": "skills/pick.pt", "place_skill": "skills/place.pt", "seed": 77777, "episodes": 2048, "chained": 0.68896484375, "pick": 0.71044921875, "place_given_handover": 0.969759464263916, "failures": {"pick_timeout": 440, "place_timeout": 44, "out_of_range": 153, "non_finite": 0, "refused_or_unfinished": 0, "precondition_refusals": 0}}
+== v1 pair on the v1 twin (tag v1-submission), seed 77777
+PAIR {"pick_skill": "skills/pick.pt", "place_skill": "skills/place.pt", "seed": 77777, "episodes": 2048, "chained": 0.72265625, "pick": 0.7587890625, "place_given_handover": 0.9523809552192688, "failures": {"pick_timeout": 374, "place_timeout": 65, "out_of_range": 129, "non_finite": 0, "refused_or_unfinished": 0, "precondition_refusals": 0}}

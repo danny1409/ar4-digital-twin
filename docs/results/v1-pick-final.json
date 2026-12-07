@@ -1,0 +1,22 @@
+{
+ "chosen": "pick_700.pt",
+ "iteration": 700,
+ "validation": {
+  "success": 0.796875,
+  "episodes": 512,
+  "seed": 12345,
+  "seconds_to_success": 2.829117774963379,
+  "iteration": 700,
+  "skill": "pick_700.pt",
+  "minutes": 32.8,
+  "check_skill": "ok",
+  "resets_out_of_draws": 0
+ },
+ "practice_estimate": {
+  "success": 0.76171875,
+  "episodes": 512,
+  "seed": 30000,
+  "seconds_to_success": 2.8037948608398438
+ },
+ "check_skill": "ok"
+}

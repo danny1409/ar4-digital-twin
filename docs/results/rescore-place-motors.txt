@@ -1,0 +1,4 @@
+RESCORE {"skill": "place_850.pt", "chained": 0.6884765625, "pick": 0.71337890625, "place_given_handover": 0.9650924205780029, "seconds_place": 1.6678581237792969, "failures": {"pick_timeout": 459, "place_timeout": 49, "out_of_range": 130, "non_finite": 0, "refused_or_unfinished": 0, "precondition_refusals": 0}}
+RESCORE {"skill": "place_700.pt", "chained": 0.6962890625, "pick": 0.7197265625, "place_given_handover": 0.9674355387687683, "seconds_place": 1.6957502365112305, "failures": {"pick_timeout": 416, "place_timeout": 48, "out_of_range": 158, "non_finite": 0, "refused_or_unfinished": 0, "precondition_refusals": 0}}
+RESCORE {"skill": "place_950.pt", "chained": 0.68310546875, "pick": 0.705078125, "place_given_handover": 0.9688365459442139, "seconds_place": 1.6766403913497925, "failures": {"pick_timeout": 452, "place_timeout": 43, "out_of_range": 154, "non_finite": 0, "refused_or_unfinished": 0, "precondition_refusals": 0}}
+BEST place_700.pt 0.6963

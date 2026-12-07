@@ -37,7 +37,7 @@ rule extended in `starter/twinagent/ingest.py`). Each value is cited to its own 
 The ingest rewrote each motor page's body and dropped the "mounted on" sentence (a bug in `ingest._body`, found by the diff). It is
 fixed there (rendered from the page's own `mount` and `mount_source`), with a regression test, and the six bodies were regenerated
 with that code. Result against `main`: the 75 quantities that existed on the motor and link pages are identical, 14 are new (the
-shaft rows), and the body masses are the same (`.home/m7_masses.py`).
+shaft rows), and the body masses are the same (every quantity on those pages compared with `git show main:<page>`).
 
 ## Step 2: the agent's runs
 

@@ -1,0 +1,44 @@
+{
+ "chosen": "place_450.pt",
+ "iteration": 450,
+ "validation": {
+  "chained": 0.720703125,
+  "pick": 0.779296875,
+  "place_given_handover": 0.9248120188713074,
+  "episodes": 512,
+  "seed": 12345,
+  "seconds_pick": 2.8531830310821533,
+  "seconds_place": 1.9004336595535278,
+  "failures": {
+   "pick_timeout": 96,
+   "place_timeout": 22,
+   "out_of_range": 25,
+   "non_finite": 0
+  },
+  "success": 0.720703125,
+  "seconds_to_success": 1.9004336595535278,
+  "iteration": 450,
+  "skill": "place_450.pt",
+  "minutes": 115.6,
+  "check_skill": "ok",
+  "resets_out_of_draws": 0
+ },
+ "practice_estimate": {
+  "chained": 0.70703125,
+  "pick": 0.755859375,
+  "place_given_handover": 0.9354005455970764,
+  "episodes": 512,
+  "seed": 30000,
+  "seconds_pick": 2.774367094039917,
+  "seconds_place": 1.852486252784729,
+  "failures": {
+   "pick_timeout": 95,
+   "place_timeout": 21,
+   "out_of_range": 34,
+   "non_finite": 0
+  },
+  "success": 0.70703125,
+  "seconds_to_success": 1.852486252784729
+ },
+ "check_skill": "ok"
+}

@@ -1,0 +1,5 @@
+FreeCAD MCP tool calls in logs/mcp-calls.jsonl (the container's own log of every message), by local date
+2026-12-01: 135 calls, 14 failed
+2026-12-02: 170 calls, 11 failed
+2026-12-06: 210 calls, 31 failed
+total: 515 calls, 56 failed

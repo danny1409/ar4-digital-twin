@@ -1,0 +1,101 @@
+[
+ {
+  "success": 0.677734375,
+  "episodes": 512,
+  "seed": 12345,
+  "seconds_to_success": 2.9300286769866943,
+  "iteration": 600,
+  "skill": "pick_600.pt",
+  "minutes": 7.0,
+  "check_skill": "ok",
+  "resets_out_of_draws": 0
+ },
+ {
+  "success": 0.71484375,
+  "episodes": 512,
+  "seed": 12345,
+  "seconds_to_success": 2.9108195304870605,
+  "iteration": 625,
+  "skill": "pick_625.pt",
+  "minutes": 13.9,
+  "check_skill": "ok",
+  "resets_out_of_draws": 0
+ },
+ {
+  "success": 0.75,
+  "episodes": 512,
+  "seed": 12345,
+  "seconds_to_success": 2.8447396755218506,
+  "iteration": 650,
+  "skill": "pick_650.pt",
+  "minutes": 20.3,
+  "check_skill": "ok",
+  "resets_out_of_draws": 0
+ },
+ {
+  "success": 0.72265625,
+  "episodes": 512,
+  "seed": 12345,
+  "seconds_to_success": 2.8339457511901855,
+  "iteration": 675,
+  "skill": "pick_675.pt",
+  "minutes": 26.5,
+  "check_skill": "ok",
+  "resets_out_of_draws": 0
+ },
+ {
+  "success": 0.796875,
+  "episodes": 512,
+  "seed": 12345,
+  "seconds_to_success": 2.829117774963379,
+  "iteration": 700,
+  "skill": "pick_700.pt",
+  "minutes": 32.8,
+  "check_skill": "ok",
+  "resets_out_of_draws": 0
+ },
+ {
+  "success": 0.7578125,
+  "episodes": 512,
+  "seed": 12345,
+  "seconds_to_success": 2.7869584560394287,
+  "iteration": 725,
+  "skill": "pick_725.pt",
+  "minutes": 39.1,
+  "check_skill": "ok",
+  "resets_out_of_draws": 0
+ },
+ {
+  "success": 0.763671875,
+  "episodes": 512,
+  "seed": 12345,
+  "seconds_to_success": 2.7445521354675293,
+  "iteration": 750,
+  "skill": "pick_750.pt",
+  "minutes": 45.4,
+  "check_skill": "ok",
+  "resets_out_of_draws": 0
+ },
+ {
+  "success": 0.74609375,
+  "episodes": 512,
+  "seed": 12345,
+  "seconds_to_success": 2.724921464920044,
+  "iteration": 775,
+  "skill": "pick_775.pt",
+  "minutes": 51.5,
+  "check_skill": "ok",
+  "resets_out_of_draws": 0
+ },
+ {
+  "success": 0.751953125,
+  "episodes": 512,
+  "seed": 12345,
+  "seconds_to_success": 2.74472713470459,
+  "iteration": 800,
+  "skill": "pick_800.pt",
+  "minutes": 57.6,
+  "check_skill": "ok",
+  "resets_out_of_draws": 0
+ }
+]

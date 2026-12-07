@@ -5,18 +5,25 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .ruff_cache/
+.DS_Store
 
-# training runs and checkpoints (the chosen skills are skills/*.pt), secrets
+# training runs and checkpoints (the chosen skills are skills/*.pt), secrets, keys and tokens
 runs/
+*.pt
+!skills/*.pt
 .env
 .env.*
 *.key
 *.pem
+*.token
+.netrc
+credentials*
 
 # FreeCAD backups written when a document is re-saved
 *.FCBak
 
-# rendered videos stay local; only the small GIF and the README are committed
+# rendered videos stay local, anywhere; only the small GIF and the README are committed
+*.mp4
 media/*
 !media/README.md
 !media/chain-successes.gif
